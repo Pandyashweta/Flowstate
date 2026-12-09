@@ -1,23 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
-  Briefcase,
-  Check,
   CheckCircle2,
   Eye,
   EyeOff,
   Lock,
   Mail,
-  Mic,
-  ShieldCheck,
-  Sparkles,
   User,
-  Users,
 } from 'lucide-react';
-import { apiPostJson, apiPostPublic, setStoredSessionToken } from '../../lib/api';
+import { apiGetPublic, apiPostPublic, setStoredSessionToken } from '../../lib/api';
 import { auth, googleProvider } from '../../lib/firebase';
 import { WorkspaceType } from '../../types';
 
@@ -34,9 +27,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   onNavigatePublic,
   initialMode = 'login',
 }) => {
-  const [mode, setMode] = useState<
-    'login' | 'register' | 'forgot_password' | 'verify_email' | 'workspace_choice'
-  >(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot_password'>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,9 +39,21 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
-  const [verificationCodePreview, setVerificationCodePreview] = useState<string | null>(null);
+  const [showDemo, setShowDemo] = useState(false);
 
-  const [selectedWorkspaceType, setSelectedWorkspaceType] = useState<WorkspaceType>('personal');
+  useEffect(() => {
+    let active = true;
+    apiGetPublic<{ showDemoCredentials: boolean }>('/api/role-auth/config')
+      .then((res) => {
+        if (active) setShowDemo(Boolean(res.showDemoCredentials));
+      })
+      .catch(() => {
+        if (active) setShowDemo(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,24 +109,21 @@ export const AuthView: React.FC<AuthViewProps> = ({
     try {
       if (mode === 'register') {
         if (!agreeTerms) {
-          setError('Please accept the Terms and Privacy Policy to continue.');
+          setError('Please accept the upcoming Terms and Privacy Policy to continue.');
           setLoading(false);
           return;
         }
 
         const res = await apiPostPublic<{
           token: string;
-          user: { verificationToken?: string };
         }>('/api/auth/register', {
           email: email.trim(),
           password,
           displayName: name.trim() || email.split('@')[0],
         });
         setStoredSessionToken(res.token);
-        if (res.user?.verificationToken) {
-          setVerificationCodePreview(res.user.verificationToken);
-        }
-        setMode('verify_email');
+        await onAuthSessionEstablished?.();
+        onSuccess();
       } else {
         const res = await apiPostPublic<{ token: string }>('/api/auth/login', {
           email: email.trim(),
@@ -135,21 +135,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyEmail = async () => {
-    setError(null);
-    setLoading(true);
-    try {
-      await apiPostJson('/api/auth/verify-email', {
-        token: verificationCodePreview || undefined,
-      });
-      setMode('workspace_choice');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Email verification failed.');
     } finally {
       setLoading(false);
     }
@@ -178,51 +163,56 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
   };
 
-  const handleFinishWorkspaceChoice = async () => {
-    await onAuthSessionEstablished?.();
-    onSuccess(selectedWorkspaceType);
-  };
-
   return (
     <div className="min-h-screen bg-[#F5F5F5] dark:bg-[#0A0A0A] flex flex-col justify-center items-center p-4 sm:p-6 transition-colors">
       <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] rounded-2xl overflow-hidden shadow-lg">
-        {/* Left Light Brand & Feature Panel (matching reference split-card design) */}
-        <div className="lg:col-span-6 p-7 sm:p-10 bg-[#FAFAFA] dark:bg-[#161616] border-b lg:border-b-0 lg:border-r border-[#E5E5E5] dark:border-[#262626] flex flex-col justify-between">
+        {/* Left Light Brand & Feature Panel */}
+        <div className="lg:col-span-6 p-7 sm:p-10 bg-[#FAFAFA] dark:bg-[#161616] border-b lg:border-b-0 lg:border-r border-[#E5E5E5] dark:border-[#262626] flex flex-col justify-between gap-10">
           <div>
-            <div className="flex items-center gap-3 mb-8">
+            <div className="flex items-center gap-3 mb-9">
               <img
                 src="/icons/favicon_io/apple-touch-icon.png"
                 alt="FLOWSTATE"
                 className="w-9 h-9 rounded-lg object-cover"
               />
               <span className="font-display font-bold text-xl tracking-tight text-[#111111] dark:text-white">
-                FLOWSTATE
+                FLOWSTATE<span className="font-bold">.</span>
               </span>
             </div>
 
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] dark:text-white mb-3 leading-snug">
-              AI-Driven Company
-              <br />
-              Workflows &amp; Operations
+            <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#737373] mb-3">
+              Workspace Access
+            </div>
+            <h2 className="font-display text-2xl sm:text-[32px] font-semibold tracking-[-0.03em] text-[#111111] dark:text-white mb-3.5 leading-[1.12]">
+              Organize your workflows and tasks.
             </h2>
-            <p className="text-xs sm:text-sm text-[#525252] dark:text-[#A3A3A3] leading-relaxed mb-8 max-w-md">
-              Turn voice or text directives into structured workflows, grounded runbook answers, and human-approved execution.
+            <p className="text-xs sm:text-sm text-[#525252] dark:text-[#A3A3A3] leading-relaxed max-w-md">
+              Set up your workspace once, keep your playbooks searchable, and review sensitive actions before they run.
             </p>
           </div>
 
           <div>
-            <div className="border-t border-[#E5E5E5] dark:border-[#262626] divide-y divide-[#E5E5E5] dark:divide-[#262626] text-xs">
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="font-medium text-[#111111] dark:text-white">AI Command Center</span>
-                <span className="text-[#737373]">Voice &amp; text workflow drafting</span>
+            <div className="rounded-xl border border-[#E5E5E5] dark:border-[#262626] bg-white dark:bg-[#121212] divide-y divide-[#E5E5E5] dark:divide-[#262626] text-xs">
+              <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-[11px] text-[#737373] tabular-nums">01</span>
+                  <span className="font-medium text-[#111111] dark:text-white">Workflows &amp; Tasks</span>
+                </div>
+                <span className="text-[#737373] text-right">Owners, priorities &amp; status</span>
               </div>
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="font-medium text-[#111111] dark:text-white">Knowledge Base RAG</span>
-                <span className="text-[#737373]">PDF, DOCX &amp; TXT citations</span>
+              <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-[11px] text-[#737373] tabular-nums">02</span>
+                  <span className="font-medium text-[#111111] dark:text-white">Knowledge Base</span>
+                </div>
+                <span className="text-[#737373] text-right">PDF, DOCX &amp; TXT playbooks</span>
               </div>
-              <div className="py-3 flex items-center justify-between gap-4">
-                <span className="font-medium text-[#111111] dark:text-white">Approvals &amp; Audit</span>
-                <span className="text-[#737373]">5-tier RBAC &amp; CSV/JSON logs</span>
+              <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-[11px] text-[#737373] tabular-nums">03</span>
+                  <span className="font-medium text-[#111111] dark:text-white">Approvals &amp; Audit</span>
+                </div>
+                <span className="text-[#737373] text-right">CSV, JSON &amp; TXT exports</span>
               </div>
             </div>
 
@@ -230,7 +220,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <button
                 type="button"
                 onClick={onNavigatePublic}
-                className="mt-6 text-xs text-[#737373] hover:text-[#111111] dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="mt-6 text-xs font-medium text-[#737373] hover:text-[#111111] dark:hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <span>← Back to public overview</span>
               </button>
@@ -240,145 +230,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
         {/* Right Form Container */}
         <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-center bg-white dark:bg-[#121212]">
-          {mode === 'verify_email' ? (
-            <div className="space-y-5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F5F5F5] dark:bg-[#1A1A1A] text-[#111111] dark:text-white border border-[#E5E5E5] dark:border-[#262626] text-xs font-semibold">
-                <Mail className="w-3.5 h-3.5" />
-                <span>Verify Your Email</span>
-              </div>
-              <h3 className="font-display text-2xl font-bold text-[#111111] dark:text-white">
-                Confirm your account email
-              </h3>
-              <p className="text-xs sm:text-sm text-[#737373] dark:text-[#737373] leading-relaxed">
-                We registered your account for <span className="font-semibold text-[#111111] dark:text-white">{email}</span>. Verify your email address to unlock workspace creation and organization invitations.
-              </p>
-              {verificationCodePreview && (
-                <div className="p-3 rounded-xl bg-[#FAFAFA] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626] text-xs font-mono text-[#525252] dark:text-[#D4D4D4]">
-                  Verification Token: {verificationCodePreview}
-                </div>
-              )}
-              {error && (
-                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 text-xs text-red-700 dark:text-red-300">
-                  {error}
-                </div>
-              )}
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={handleVerifyEmail}
-                  disabled={loading}
-                  className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] font-semibold text-sm cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{loading ? 'Verifying...' : 'Verify Email & Continue'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('workspace_choice')}
-                  className="px-4 py-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] text-xs font-semibold text-[#525252] dark:text-[#D4D4D4] cursor-pointer"
-                >
-                  Verify Later
-                </button>
-              </div>
-            </div>
-          ) : mode === 'workspace_choice' ? (
-            <div>
-              <div className="mb-6">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 text-xs font-semibold mb-2">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Account Ready</span>
-                </div>
-                <h3 className="font-display text-2xl font-bold text-[#111111] dark:text-white">
-                  Choose your starting workspace
-                </h3>
-                <p className="text-xs sm:text-sm text-[#737373] dark:text-[#737373] mt-1">
-                  You can maintain a Personal Workspace and join or create multiple Organizations anytime under this single account.
-                </p>
-              </div>
-
-              <div className="space-y-4 mb-8">
-                <button
-                  type="button"
-                  onClick={() => setSelectedWorkspaceType('personal')}
-                  className={`w-full p-4 rounded-2xl border text-left flex items-start gap-4 transition-all cursor-pointer ${
-                    selectedWorkspaceType === 'personal'
-                      ? 'border-[#111111] dark:border-white bg-[#F5F5F5] dark:bg-[#1F1F1F] shadow-sm'
-                      : 'border-[#E5E5E5] dark:border-[#262626] hover:bg-[#FAFAFA] dark:hover:bg-[#1A1A1A]'
-                  }`}
-                >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      selectedWorkspaceType === 'personal'
-                        ? 'bg-[#111111] dark:bg-white text-white dark:text-[#111111]'
-                        : 'bg-[#F2F2F2] dark:bg-[#202020] text-[#525252] dark:text-[#D4D4D4]'
-                    }`}
-                  >
-                    <Briefcase className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-sm text-[#111111] dark:text-white">
-                        Personal Workspace
-                      </span>
-                      {selectedWorkspaceType === 'personal' && (
-                        <div className="w-5 h-5 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5" />
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#737373] dark:text-[#737373] mt-1 leading-relaxed">
-                      A private environment for individual productivity and personal workflow automation.
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedWorkspaceType('organization')}
-                  className={`w-full p-4 rounded-2xl border text-left flex items-start gap-4 transition-all cursor-pointer ${
-                    selectedWorkspaceType === 'organization'
-                      ? 'border-[#111111] dark:border-white bg-[#F5F5F5] dark:bg-[#1F1F1F] shadow-sm'
-                      : 'border-[#E5E5E5] dark:border-[#262626] hover:bg-[#FAFAFA] dark:hover:bg-[#1A1A1A]'
-                  }`}
-                >
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      selectedWorkspaceType === 'organization'
-                        ? 'bg-[#111111] dark:bg-white text-white dark:text-[#111111]'
-                        : 'bg-[#F2F2F2] dark:bg-[#202020] text-[#525252] dark:text-[#D4D4D4]'
-                    }`}
-                  >
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-sm text-[#111111] dark:text-white">
-                        Organization Workspace
-                      </span>
-                      {selectedWorkspaceType === 'organization' && (
-                        <div className="w-5 h-5 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5" />
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#737373] dark:text-[#737373] mt-1 leading-relaxed">
-                      A shared environment for teams, departments, approvals, and company operations.
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void handleFinishWorkspaceChoice()}
-                className="w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] font-medium text-sm transition-colors shadow-sm cursor-pointer"
-              >
-                <span>Continue to Onboarding</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div>
+          <div>
               <div className="mb-6">
                 <h3 className="font-display text-2xl font-bold text-[#111111] dark:text-white">
                   {mode === 'register'
@@ -522,7 +374,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       className="mt-0.5 rounded text-[#111111] dark:text-white focus:ring-[#111111]"
                     />
                     <span>
-                      I agree to the Terms and Privacy Policy.
+                      I agree to the upcoming Terms and Privacy Policy (to be published soon).
                     </span>
                   </label>
                 )}
@@ -587,6 +439,38 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </>
               )}
 
+              {(mode === 'login' || mode === 'register') && showDemo && (
+                <div className="mt-5 pt-4 border-t border-[#E5E5E5] dark:border-[#262626] space-y-1.5 text-xs text-[#737373]">
+                  <div className="font-medium text-[#525252] dark:text-[#A3A3A3]">
+                    Try a demo account
+                  </div>
+                  <div className="space-y-1 font-mono text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail('admin@demo.com');
+                        setPassword('Admin@12345');
+                        setError(null);
+                      }}
+                      className="block w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F5F5F5] dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Admin: admin@demo.com / Admin@12345
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail('team@demo.com');
+                        setPassword('Team@12345');
+                        setError(null);
+                      }}
+                      className="block w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#F5F5F5] dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      Team:  team@demo.com  / Team@12345
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="mt-6 text-center text-xs text-[#737373] dark:text-[#737373]">
                 {mode === 'register' ? (
                   <div>
@@ -613,7 +497,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 )}
               </div>
             </div>
-          )}
         </div>
       </div>
     </div>

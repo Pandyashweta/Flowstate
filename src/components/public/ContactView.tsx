@@ -70,10 +70,10 @@ export const ContactView: React.FC<ContactViewProps> = ({
               <p className="text-base text-neutral-600 leading-relaxed mb-10 max-w-lg">
                 Submit a request or email us directly at{' '}
                 <a
-                  href="mailto:hello@flowstate.ai"
+                  href="mailto:pandyashweta.in@gmail.com"
                   className="font-semibold text-black underline underline-offset-4 hover:text-neutral-700"
                 >
-                  hello@flowstate.ai
+                  pandyashweta.in@gmail.com
                 </a>
                 . We typically respond within 24 hours.
               </p>
@@ -186,7 +186,7 @@ export const ContactView: React.FC<ContactViewProps> = ({
 
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-4">
                     <span className="text-xs text-neutral-500">
-                      Protected under our Privacy Policy.
+                      Terms &amp; Privacy Policy are currently being finalized.
                     </span>
                     <button
                       type="submit"
@@ -272,10 +272,10 @@ export const ContactView: React.FC<ContactViewProps> = ({
                   <div className="flex items-center justify-between py-2 border-b border-neutral-100">
                     <span>General &amp; Enterprise</span>
                     <a
-                      href="mailto:hello@flowstate.ai"
+                      href="mailto:pandyashweta.in@gmail.com"
                       className="font-semibold text-black hover:underline"
                     >
-                      hello@flowstate.ai
+                      pandyashweta.in@gmail.com
                     </a>
                   </div>
                   <div className="flex items-center justify-between py-2 border-b border-neutral-100">

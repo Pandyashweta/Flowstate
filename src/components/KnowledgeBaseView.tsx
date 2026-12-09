@@ -7,7 +7,6 @@ import {
   Plus,
   Search,
   Send,
-  Sparkles,
   Trash2,
   Upload,
   X,
@@ -52,78 +51,82 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
   const [selectedDoc, setSelectedDoc] = useState<KnowledgeDoc | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
 
-  // Manual doc authoring
   const [manualTitle, setManualTitle] = useState('');
   const [manualCategory, setManualCategory] = useState('Customer Support');
   const [manualContent, setManualContent] = useState('');
 
-  // Semantic Search state
-  const [semanticQuery, setSemanticQuery] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<RagCitation[] | null>(null);
-
-  // Grounded RAG Q&A state
-  const [question, setQuestion] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [askQuery, setAskQuery] = useState('');
   const [asking, setAsking] = useState(false);
-  const [ragAnswer, setRagAnswer] = useState<{
+  const [answerState, setAnswerState] = useState<{
     answer: string;
-    grounded: boolean;
-    citations: RagCitation[];
+    sources: RagCitation[];
   } | null>(null);
-  const [ragError, setRagError] = useState<string | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredDocs = useMemo(() => {
-    if (selectedCategory === 'All') return docs;
-    return docs.filter((d) => d.category === selectedCategory);
-  }, [docs, selectedCategory]);
+    return docs.filter((d) => {
+      if (selectedCategory !== 'All' && d.category !== selectedCategory) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          d.title.toLowerCase().includes(q) ||
+          d.summary.toLowerCase().includes(q) ||
+          d.content.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [docs, selectedCategory, searchQuery]);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
     setUploadError(null);
+
     try {
-      const extracted = await apiUploadFile<{
+      const parsed = await apiUploadFile<{
         fileName: string;
         fileType: 'pdf' | 'docx' | 'txt' | 'md';
-        content: string;
         wordCount: number;
-        summary: string;
-        tags: string[];
-      }>('/api/documents/extract', file);
+        text: string;
+      }>('/api/documents/parse', file);
 
+      const content = parsed.text.trim();
+      const summary = content.slice(0, 220) + (content.length > 220 ? '...' : '');
       await onSaveDoc({
-        title: file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '),
-        fileName: extracted.fileName,
-        fileType: extracted.fileType,
+        title: parsed.fileName.replace(/\.[^.]+$/, ''),
+        fileName: parsed.fileName,
+        fileType: parsed.fileType,
         category: uploadCategory,
-        content: extracted.content,
-        summary: extracted.summary,
-        tags: extracted.tags,
-        wordCount: extracted.wordCount,
+        content,
+        summary,
+        tags: [uploadCategory.toLowerCase()],
+        wordCount: parsed.wordCount,
       });
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Document upload failed.');
+      setUploadError(err instanceof Error ? err.message : 'Could not upload file.');
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleSaveManual = async (e: React.FormEvent) => {
+  const handleManualSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualTitle.trim() || !manualContent.trim()) return;
-    const words = manualContent.trim().split(/\s+/).filter(Boolean).length;
+    const words = manualContent.trim().split(/\s+/).length;
     await onSaveDoc({
       title: manualTitle.trim(),
-      fileName: `${manualTitle.trim().toLowerCase().replace(/\s+/g, '_')}.txt`,
+      fileName: `${manualTitle.trim().toLowerCase().replace(/\s+/g, '-')}.txt`,
       fileType: 'txt',
       category: manualCategory,
       content: manualContent.trim(),
       summary: manualContent.trim().slice(0, 220),
-      tags: [manualCategory.toLowerCase(), 'policy'],
+      tags: [manualCategory.toLowerCase()],
       wordCount: words,
     });
     setManualTitle('');
@@ -131,44 +134,17 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
     setShowManualModal(false);
   };
 
-  const handleSemanticSearch = async (e: React.FormEvent) => {
+  const handleAskDocs = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!semanticQuery.trim()) {
-      setSearchResults(null);
-      return;
-    }
-    setSearching(true);
-    setRagError(null);
-    try {
-      const res = await apiPostJson<{ results: RagCitation[] }>('/api/rag/search', {
-        query: semanticQuery.trim(),
-        documents: docs.map((d) => ({
-          id: d.id,
-          title: d.title,
-          category: d.category,
-          content: d.content,
-        })),
-      });
-      setSearchResults(res.results);
-    } catch (err) {
-      setRagError(err instanceof Error ? err.message : 'Semantic search failed.');
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const handleAskRag = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!question.trim() || asking) return;
+    if (!askQuery.trim() || asking) return;
     setAsking(true);
-    setRagError(null);
+    setAskError(null);
     try {
       const res = await apiPostJson<{
         answer: string;
-        grounded: boolean;
         citations: RagCitation[];
       }>('/api/rag/ask', {
-        question: question.trim(),
+        question: askQuery.trim(),
         documents: docs.map((d) => ({
           id: d.id,
           title: d.title,
@@ -176,151 +152,99 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
           content: d.content,
         })),
       });
-      setRagAnswer(res);
+      setAnswerState({ answer: res.answer, sources: res.citations || [] });
     } catch (err) {
-      setRagError(err instanceof Error ? err.message : 'RAG query failed.');
+      setAskError(err instanceof Error ? err.message : 'Could not search your documents.');
     } finally {
       setAsking(false);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 pb-8">
-      {/* Left 7 Columns: Document Upload, Categories, Semantic Search & Library */}
-      <div className="xl:col-span-7 space-y-5">
-        {/* Upload & Authoring Bar */}
-        <div className="rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="font-display text-base font-bold text-[#111111] dark:text-white">
-                Enterprise Knowledge Library
-              </h2>
-              <p className="text-xs text-[#737373] dark:text-[#737373]">
-                Upload PDF, DOCX, or TXT runbooks for real Gemini semantic embeddings & RAG
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowManualModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E5E5] dark:border-[#333333] text-xs font-medium text-[#404040] dark:text-[#E5E5E5] hover:bg-[#FAFAFA] dark:hover:bg-[#1F1F1F] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Write Document</span>
-            </button>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 p-4 rounded-xl border border-dashed border-[#D4D4D4] dark:border-[#333333] bg-[#FAFAFA] dark:bg-[#161616]">
-            <select
-              value={uploadCategory}
-              onChange={(e) => setUploadCategory(e.target.value)}
-              className="text-xs px-3 py-2 rounded-lg border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616] text-[#404040] dark:text-[#E5E5E5]"
-            >
-              {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.docx,.txt,.md"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4" />
-              )}
-              <span>{uploading ? 'Extracting & Indexing...' : 'Upload PDF, DOCX, or TXT'}</span>
-            </button>
-          </div>
-
-          {uploadError && (
-            <div className="mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-              {uploadError}
-            </div>
-          )}
+    <div className="max-w-5xl mx-auto space-y-8 pb-14 pt-2">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
+            Knowledge
+          </h1>
+          <p className="text-xs text-[#737373] mt-0.5">
+            Upload playbooks, policies, and notes (PDF, DOCX, or TXT).
+          </p>
         </div>
 
-        {/* Semantic Search Box */}
-        <div className="rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-5 space-y-4">
-          <form onSubmit={handleSemanticSearch} className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={semanticQuery}
-                onChange={(e) => setSemanticQuery(e.target.value)}
-                placeholder="Semantic vector search across internal docs (e.g., SAML certificate error)..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FAFAFA] dark:bg-[#161616] text-xs text-[#111111] dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={searching}
-              className="px-4 py-2 rounded-xl bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-xs font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
-            >
-              {searching ? 'Searching...' : 'Semantic Search'}
-            </button>
-          </form>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowManualModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-black/15 dark:border-white/15 text-xs font-medium text-[#111111] dark:text-white cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Write note</span>
+          </button>
 
-          {searchResults && (
-            <div className="space-y-2 pt-2 border-t border-[#E5E5E5] dark:border-[#262626]">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#262626] dark:text-[#E5E5E5]">
-                  Semantic Matches ({searchResults.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchResults(null);
-                    setSemanticQuery('');
-                  }}
-                  className="text-[#111111] dark:text-white hover:underline cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
-              {searchResults.map((res, idx) => (
-                <div
-                  key={`${res.docId}-${idx}`}
-                  className="p-3 rounded-xl bg-[#FAFAFA] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626] text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2 font-semibold text-[#111111] dark:text-white">
-                    <span>{res.docTitle}</span>
-                    <span className="font-mono text-[#111111] dark:text-white tabular-nums">
-                      {Math.round(res.similarity * 100)}% relevance
-                    </span>
-                  </div>
-                  <p className="text-[#525252] dark:text-[#D4D4D4] mt-1 line-clamp-3">
-                    {res.excerpt}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
+          <select
+            value={uploadCategory}
+            onChange={(e) => setUploadCategory(e.target.value)}
+            aria-label="Category for upload"
+            className="px-3 py-2 rounded-full bg-black/[0.04] dark:bg-white/[0.06] text-xs font-medium"
+          >
+            {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+              <option key={c} value={c} className="bg-white dark:bg-[#161616]">
+                {c}
+              </option>
+            ))}
+          </select>
 
-          {/* Category Filter Tabs */}
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.docx,.txt,.md"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+            <span>{uploading ? 'Uploading...' : 'Upload file'}</span>
+          </button>
+        </div>
+      </header>
+
+      {uploadError && (
+        <div role="alert" className="px-4 py-2.5 rounded-xl bg-red-500/10 text-red-600 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{uploadError}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Left: Document Library */}
+        <div className="lg:col-span-7 space-y-5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search documents..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] text-sm focus:outline-none focus:ring-2 focus:ring-black/20 dark:focus:ring-white/20"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   selectedCategory === cat
                     ? 'bg-[#111111] dark:bg-white text-white dark:text-[#111111]'
-                    : 'bg-[#FAFAFA] dark:bg-[#161616] text-[#525252] dark:text-[#737373] hover:text-[#111111] dark:hover:text-white'
+                    : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#6B6B6B] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
                 }`}
               >
                 {cat}
@@ -328,263 +252,203 @@ export const KnowledgeBaseView: React.FC<KnowledgeBaseViewProps> = ({
             ))}
           </div>
 
-          {/* Document Cards */}
-          <div className="space-y-2.5">
-            {filteredDocs.map((doc) => (
-              <div
-                key={doc.id}
-                className="p-4 rounded-xl border border-[#E5E5E5] dark:border-[#262626] hover:border-[#A3A3A3] dark:hover:border-[#525252] transition-colors flex items-start justify-between gap-3"
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedDoc(doc)}
-                  className="text-left flex-1 min-w-0 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#111111] dark:text-white shrink-0" />
-                    <span className="text-sm font-semibold text-[#111111] dark:text-white truncate">
-                      {doc.title}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#737373] dark:text-[#737373] mt-1 line-clamp-2">
-                    {doc.summary}
-                  </p>
-                  <div className="mt-2 text-[11px] text-[#737373] font-mono">
-                    {doc.category} · {doc.fileType.toUpperCase()} · {doc.wordCount} words
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onDeleteDoc(doc.id)}
-                  title="Delete document"
-                  className="p-1.5 rounded-lg text-[#737373] hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-            {filteredDocs.length === 0 && (
-              <div className="py-10 text-center text-xs text-[#737373]">
-                No documents in this category yet.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Right 5 Columns: Grounded RAG Q&A Assistant */}
-      <div className="xl:col-span-5 rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-5 flex flex-col">
-        <div className="pb-4 border-b border-[#E5E5E5] dark:border-[#262626] mb-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#111111] dark:text-white" />
-            <h3 className="font-display text-base font-bold text-[#111111] dark:text-white">
-              Grounded Knowledge Assistant (RAG)
-            </h3>
-          </div>
-          <p className="text-xs text-[#737373] dark:text-[#737373] mt-1">
-            Answers strictly from uploaded company documentation with inline source citations.
-            Unsupported policies are never fabricated.
-          </p>
-        </div>
-
-        <form onSubmit={handleAskRag} className="space-y-2.5 mb-4">
-          <textarea
-            rows={3}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask about internal policies, past incidents, or SLAs..."
-            className="w-full p-3 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-[#FAFAFA] dark:bg-[#161616] text-xs text-[#111111] dark:text-white focus:outline-none focus:border-[#111111] dark:focus:border-white"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="submit"
-              disabled={asking || !question.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {asking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>Ask Knowledge Base</span>
-            </button>
-          </div>
-        </form>
-
-        {ragError && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-            {ragError}
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto space-y-4">
-          {ragAnswer ? (
-            <>
-              <div
-                className={`p-4 rounded-xl border text-xs leading-relaxed ${
-                  ragAnswer.grounded
-                    ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/60'
-                    : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-semibold mb-2 text-[#111111] dark:text-white">
-                  {ragAnswer.grounded ? (
-                    <BookOpen className="w-4 h-4 text-emerald-600" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 text-amber-600" />
-                  )}
-                  <span>
-                    {ragAnswer.grounded
-                      ? 'Grounded in Company Documents'
-                      : 'Not Found in Uploaded Documentation'}
-                  </span>
-                </div>
-                <p className="text-[#262626] dark:text-[#E5E5E5] whitespace-pre-wrap">
-                  {ragAnswer.answer}
-                </p>
-              </div>
-
-              {ragAnswer.citations.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold text-[#262626] dark:text-[#E5E5E5]">
-                    Source Excerpts ({ragAnswer.citations.length})
-                  </div>
-                  {ragAnswer.citations.map((cit, i) => (
-                    <div
-                      key={`${cit.docId}-${i}`}
-                      className="p-3 rounded-xl bg-[#FAFAFA] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626] text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2 font-semibold text-[#111111] dark:text-white">
-                        <span className="truncate">{cit.docTitle}</span>
-                        <span className="font-mono text-[#111111] dark:text-white tabular-nums shrink-0">
-                          {Math.round(cit.similarity * 100)}%
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#737373] dark:text-[#737373] mt-1 whitespace-pre-wrap">
-                        {cit.excerpt}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
+          {filteredDocs.length === 0 ? (
+            <div className="py-12 text-center space-y-2">
+              <BookOpen className="w-6 h-6 text-[#737373] mx-auto" />
+              <p className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
+                No documents here yet.
+              </p>
+              <p className="text-xs text-[#737373]">
+                Upload a PDF, DOCX, or TXT file above to get started.
+              </p>
+            </div>
           ) : (
-            <div className="py-12 text-center text-xs text-[#737373]">
-              Submit a question above to query your enterprise knowledge base with Gemini semantic
-              retrieval.
+            <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+              {filteredDocs.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="group py-3.5 px-2 flex items-start justify-between gap-3 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] rounded-xl transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDoc(doc)}
+                    className="flex items-start gap-3 min-w-0 text-left flex-1 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-[#737373] mt-0.5 shrink-0" />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5] truncate">
+                        {doc.title}
+                      </div>
+                      <div className="text-xs text-[#737373] line-clamp-1">{doc.summary}</div>
+                      <div className="text-[11px] text-[#737373]">
+                        {doc.category} · {doc.wordCount} words
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteDoc(doc.id)}
+                    aria-label={`Delete ${doc.title}`}
+                    className="p-1 text-[#737373] hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
         </div>
+
+        {/* Right: Ask your documents */}
+        <aside className="lg:col-span-5 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] p-5 space-y-4 h-fit">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#111111] dark:text-[#F5F5F5]">
+              Ask your documents
+            </h2>
+            <p className="text-xs text-[#737373] mt-0.5">
+              Get short answers directly from your uploaded files with source links.
+            </p>
+          </div>
+
+          <form onSubmit={(e) => void handleAskDocs(e)} className="space-y-2.5">
+            <textarea
+              rows={3}
+              value={askQuery}
+              onChange={(e) => setAskQuery(e.target.value)}
+              placeholder="Ask about internal policies, checklists, or SLAs..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#161616] text-xs focus:outline-none focus:ring-2 focus:ring-black/20 dark:focus:ring-white/20"
+            />
+            <button
+              type="submit"
+              disabled={asking || !askQuery.trim() || docs.length === 0}
+              className="w-full py-2.5 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              {asking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>{asking ? 'Searching...' : 'Ask'}</span>
+            </button>
+          </form>
+
+          {askError && (
+            <div role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {askError}
+            </div>
+          )}
+
+          {answerState && (
+            <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.06] space-y-3 text-xs">
+              <p className="text-[#111111] dark:text-[#F5F5F5] leading-relaxed">
+                {answerState.answer}
+              </p>
+              {answerState.sources.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#737373]">Sources</div>
+                  {answerState.sources.map((src, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        const matched = docs.find((d) => d.title === src.docTitle);
+                        if (matched) setSelectedDoc(matched);
+                      }}
+                      className="block w-full text-left px-3 py-2 rounded-lg bg-white dark:bg-[#161616] hover:underline text-[#111111] dark:text-white cursor-pointer"
+                    >
+                      {src.docTitle}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
       </div>
 
       {/* Document Reader Modal */}
       {selectedDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
-            onClick={() => setSelectedDoc(null)}
-          />
-          <div className="relative z-10 w-full max-w-2xl max-h-[82vh] bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] rounded-2xl p-6 flex flex-col shadow-2xl">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E5E5E5] dark:border-[#262626]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="max-w-2xl w-full max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#141414] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="text-xs font-mono text-[#111111] dark:text-white">
-                  {selectedDoc.category} · {selectedDoc.fileName}
-                </div>
-                <h3 className="font-display text-base font-bold text-[#111111] dark:text-white mt-0.5">
+                <h3 className="font-display text-lg font-bold text-[#111111] dark:text-white">
                   {selectedDoc.title}
                 </h3>
+                <div className="text-xs text-[#737373]">
+                  {selectedDoc.category} · {selectedDoc.wordCount} words
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedDoc(null)}
-                className="p-1 text-[#737373] hover:text-[#404040] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <pre className="mt-4 flex-1 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-[#404040] dark:text-[#D4D4D4] leading-relaxed bg-[#FAFAFA] dark:bg-[#161616] p-4 rounded-xl border border-[#E5E5E5] dark:border-[#262626]">
-              {selectedDoc.content}
-            </pre>
-          </div>
-        </div>
-      )}
-
-      {/* Manual Document Authoring Modal */}
-      {showManualModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
-            onClick={() => setShowManualModal(false)}
-          />
-          <form
-            onSubmit={handleSaveManual}
-            className="relative z-10 w-full max-w-lg bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] rounded-2xl p-6 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-[#111111] dark:text-white">
-                Add Internal Policy or Runbook
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowManualModal(false)}
-                className="text-[#737373] hover:text-[#525252] cursor-pointer"
+                className="p-1 text-[#737373] hover:text-[#111111] dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-[#525252] dark:text-[#D4D4D4] mb-1">
-                  Title
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={manualTitle}
-                  onChange={(e) => setManualTitle(e.target.value)}
-                  placeholder="e.g., API Rate Limit Escalation SOP"
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
-                />
-              </div>
-              <div>
-                <label className="block font-medium text-[#525252] dark:text-[#D4D4D4] mb-1">
-                  Category
-                </label>
-                <select
-                  value={manualCategory}
-                  onChange={(e) => setManualCategory(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
-                >
-                  {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-medium text-[#525252] dark:text-[#D4D4D4] mb-1">
-                  Document Content
-                </label>
-                <textarea
-                  rows={8}
-                  required
-                  value={manualContent}
-                  onChange={(e) => setManualContent(e.target.value)}
-                  placeholder="Paste SOP steps, previous incident records, or SLA rules..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
-                />
-              </div>
+            <div className="text-xs text-[#404040] dark:text-[#D4D4D4] whitespace-pre-wrap leading-relaxed">
+              {selectedDoc.content}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Write Note Modal */}
+      {showManualModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <form
+            onSubmit={(e) => void handleManualSave(e)}
+            className="max-w-lg w-full rounded-2xl bg-white dark:bg-[#141414] p-6 space-y-4 shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[#111111] dark:text-white">
+                Write a document
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManualModal(false)}
+                className="p-1 text-[#737373] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              value={manualTitle}
+              onChange={(e) => setManualTitle(e.target.value)}
+              placeholder="Document title"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] focus:outline-none"
+            />
+            <select
+              value={manualCategory}
+              onChange={(e) => setManualCategory(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] focus:outline-none"
+            >
+              {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                <option key={c} value={c} className="bg-white dark:bg-[#161616]">
+                  {c}
+                </option>
+              ))}
+            </select>
+            <textarea
+              rows={6}
+              required
+              value={manualContent}
+              onChange={(e) => setManualContent(e.target.value)}
+              placeholder="Write your playbook, policy, or notes..."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.05] focus:outline-none"
+            />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowManualModal(false)}
-                className="px-4 py-2 rounded-lg border border-[#E5E5E5] dark:border-[#333333] text-xs font-medium cursor-pointer"
+                className="px-4 py-2 rounded-full text-[#737373] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] font-semibold cursor-pointer"
               >
-                Save to Knowledge Base
+                Save document
               </button>
             </div>
           </form>

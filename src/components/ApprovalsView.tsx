@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
-  Edit3,
-  Loader2,
-  ShieldCheck,
-  XCircle,
+  MessageSquare,
+  X,
 } from 'lucide-react';
 import { ApprovalItem, UserProfile } from '../types';
 
@@ -25,19 +24,24 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   profile,
   onResolveApproval,
 }) => {
-  const [filter, setFilter] = useState<'pending' | 'resolved'>('pending');
+  const [tab, setTab] = useState<'pending' | 'history'>('pending');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const canAuthorize = profile?.role !== 'Viewer';
 
-  const list = useMemo(() => {
-    if (filter === 'pending') {
-      return approvals.filter((a) => a.status === 'pending' || a.status === 'changes_requested');
-    }
-    return approvals.filter((a) => a.status === 'approved' || a.status === 'rejected');
-  }, [approvals, filter]);
+  const pendingList = useMemo(
+    () => approvals.filter((a) => a.status === 'pending' || a.status === 'changes_requested'),
+    [approvals]
+  );
+
+  const historyList = useMemo(
+    () => approvals.filter((a) => a.status === 'approved' || a.status === 'rejected'),
+    [approvals]
+  );
+
+  const activeList = tab === 'pending' ? pendingList : historyList;
 
   const handleAction = async (
     apr: ApprovalItem,
@@ -48,221 +52,174 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
     setFeedback(null);
     try {
       await onResolveApproval(apr, decision, notes[apr.id] || '');
-      setFeedback(
-        decision === 'approved'
-          ? `Authorized "${apr.actionType}" and executed via ${apr.integrationTarget}. Audit trail updated.`
-          : decision === 'rejected'
-          ? `Rejected "${apr.actionType}" and halted linked workflow.`
-          : `Requested modifications on "${apr.actionType}" and paused linked workflow.`
-      );
+      setFeedback({
+        type: 'success',
+        text:
+          decision === 'approved'
+            ? `Approved "${apr.workflowTitle}".`
+            : decision === 'rejected'
+            ? `Rejected "${apr.workflowTitle}".`
+            : `Requested changes on "${apr.workflowTitle}".`,
+      });
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Approval action failed.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not save your decision.',
+      });
     } finally {
       setBusyId(null);
     }
   };
 
   return (
-    <div className="space-y-5 pb-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] rounded-2xl p-5">
+    <div className="max-w-4xl mx-auto space-y-6 pb-14 pt-2">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            <h2 className="font-display text-base font-bold text-[#111111] dark:text-white">
-              Human-in-the-Loop Approvals Center
-            </h2>
-          </div>
-          <p className="text-xs text-[#737373] dark:text-[#737373] mt-1">
-            AI agents cannot execute sensitive external actions without explicit human review.
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#111111] dark:text-[#F5F5F5]">
+            Approvals
+          </h1>
+          <p className="text-xs text-[#737373] mt-0.5">
+            {pendingList.length === 0
+              ? 'All caught up — nothing waiting for your review.'
+              : `${pendingList.length} item${pendingList.length === 1 ? '' : 's'} waiting for a decision.`}
           </p>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-lg bg-[#F5F5F5] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626]">
+        <div className="inline-flex items-center p-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.06]">
           <button
             type="button"
-            onClick={() => setFilter('pending')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-              filter === 'pending'
-                ? 'bg-white dark:bg-[#202020] text-[#111111] dark:text-white shadow-xs'
-                : 'text-[#737373]'
+            onClick={() => setTab('pending')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              tab === 'pending'
+                ? 'bg-white dark:bg-[#222222] text-[#111111] dark:text-white shadow-xs'
+                : 'text-[#737373] hover:text-[#111111] dark:hover:text-white'
             }`}
           >
-            Pending Review ({approvals.filter((a) => a.status === 'pending' || a.status === 'changes_requested').length})
+            Inbox ({pendingList.length})
           </button>
           <button
             type="button"
-            onClick={() => setFilter('resolved')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-              filter === 'resolved'
-                ? 'bg-white dark:bg-[#202020] text-[#111111] dark:text-white shadow-xs'
-                : 'text-[#737373]'
+            onClick={() => setTab('history')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              tab === 'history'
+                ? 'bg-white dark:bg-[#222222] text-[#111111] dark:text-white shadow-xs'
+                : 'text-[#737373] hover:text-[#111111] dark:hover:text-white'
             }`}
           >
-            Decision History ({approvals.filter((a) => a.status === 'approved' || a.status === 'rejected').length})
+            Decision history ({historyList.length})
           </button>
         </div>
-      </div>
+      </header>
 
       {feedback && (
-        <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200">
-          {feedback}
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`px-4 py-3 rounded-xl text-xs flex items-center gap-2 ${
+            feedback.type === 'success'
+              ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+              : 'bg-red-500/10 text-red-700 dark:text-red-300'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
         </div>
       )}
 
-      {list.length === 0 ? (
-        <div className="rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-12 text-center">
-          <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2.5" />
-          <div className="text-sm font-semibold text-[#111111] dark:text-white">
-            {filter === 'pending' ? 'No pending approval requests' : 'No completed decisions yet'}
-          </div>
-          <p className="text-xs text-[#737373] dark:text-[#737373] mt-1">
-            Trigger a workflow in the AI Command Center to see approval gates appear here.
+      {activeList.length === 0 ? (
+        <div className="py-16 text-center space-y-2">
+          <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 mx-auto" />
+          <p className="text-sm font-medium text-[#111111] dark:text-[#F5F5F5]">
+            {tab === 'pending' ? 'Nothing needs your approval right now.' : 'No decisions recorded yet.'}
+          </p>
+          <p className="text-xs text-[#737373]">
+            {tab === 'pending'
+              ? 'When someone submits a workflow for review, it will show up here.'
+              : 'Approved and rejected requests will appear here for your records.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {list.map((apr) => {
-            const isBusy = busyId === apr.id;
-            const isEditable = apr.status === 'pending' || apr.status === 'changes_requested';
-            return (
-              <div
-                key={apr.id}
-                className="rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-5 space-y-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        className={`font-semibold uppercase text-[11px] ${
-                          apr.riskLevel === 'high'
-                            ? 'text-red-600 dark:text-red-400'
-                            : apr.riskLevel === 'medium'
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-blue-600 dark:text-blue-400'
-                        }`}
-                      >
-                        {apr.riskLevel} risk
-                      </span>
-                      <span className="text-slate-300 dark:text-[#404040]">·</span>
-                      <span className="text-[#737373] dark:text-[#737373]">
-                        Target: {apr.integrationTarget}
-                      </span>
-                      {apr.isSimulated && (
-                        <>
-                          <span className="text-slate-300 dark:text-[#404040]">·</span>
-                          <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300">
-                            Simulated Integration
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <h3 className="font-display text-base font-bold text-[#111111] dark:text-white mt-1">
-                      {apr.workflowTitle} - {apr.actionType}
-                    </h3>
-                    <div className="text-[11px] text-[#737373] dark:text-[#737373] mt-0.5">
-                      Requested by {apr.requestedBy} ·{' '}
-                      {new Date(apr.createdAtMs).toLocaleString()}
-                    </div>
+        <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          {activeList.map((apr) => (
+            <div key={apr.id} className="py-5 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-semibold text-[#111111] dark:text-[#F5F5F5]">
+                    {apr.workflowTitle}
                   </div>
-
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium capitalize ${
-                      apr.status === 'approved'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                        : apr.status === 'rejected'
-                        ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
-                        : apr.status === 'changes_requested'
-                        ? 'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300'
-                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    {apr.status.replace('_', ' ')}
+                  <div className="text-xs text-[#737373]">
+                    Asked by <strong className="font-medium text-[#111111] dark:text-[#E5E5E5]">{apr.requestedBy}</strong> · {apr.actionType}
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#737373]">
+                  <Clock className="w-3 h-3" />
+                  <span>
+                    {new Date(apr.createdAtMs).toLocaleDateString([], {
+                      month: 'short',
+                      day: 'numeric',
+                    })}
                   </span>
-                </div>
-
-                {/* Reason & Proposed Action Payload */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3.5 rounded-xl bg-[#FAFAFA] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626]">
-                    <div className="font-semibold text-[#262626] dark:text-[#E5E5E5] mb-1 flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                      Reason for Human Authorization
-                    </div>
-                    <p className="text-[#525252] dark:text-[#D4D4D4] leading-relaxed">
-                      {apr.reason}
-                    </p>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-[#FAFAFA] dark:bg-[#161616] border border-[#E5E5E5] dark:border-[#262626]">
-                    <div className="font-semibold text-[#262626] dark:text-[#E5E5E5] mb-1">
-                      Proposed Action Payload
-                    </div>
-                    <pre className="font-mono text-[11px] text-[#525252] dark:text-[#D4D4D4] whitespace-pre-wrap break-words">
-                      {apr.proposedPayload}
-                    </pre>
-                  </div>
-                </div>
-
-                {isEditable ? (
-                  <div className="space-y-3 pt-2 border-t border-[#E5E5E5] dark:border-[#262626]">
-                    <input
-                      type="text"
-                      value={notes[apr.id] || ''}
-                      onChange={(e) => setNotes({ ...notes, [apr.id]: e.target.value })}
-                      placeholder="Optional reviewer note or requested modification..."
-                      className="w-full px-3.5 py-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616] text-xs"
-                    />
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!canAuthorize || isBusy}
-                        onClick={() => void handleAction(apr, 'approved')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>Approve & Execute</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!canAuthorize || isBusy}
-                        onClick={() => void handleAction(apr, 'changes_requested')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Request Modifications</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!canAuthorize || isBusy}
-                        onClick={() => void handleAction(apr, 'rejected')}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
-
-                      {!canAuthorize && (
-                        <span className="text-[11px] text-[#737373] ml-auto">
-                          Viewer role cannot authorize workflow actions.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="pt-2 border-t border-[#E5E5E5] dark:border-[#262626] text-xs text-[#737373] dark:text-[#737373]">
-                    Reviewed by <span className="font-semibold text-[#262626] dark:text-[#E5E5E5]">{apr.reviewedBy || 'Approver'}</span>
-                    {apr.reviewerNote ? ` - "${apr.reviewerNote}"` : ''}
-                  </div>
-                )}
+                </span>
               </div>
-            );
-          })}
+
+              {apr.reason && (
+                <p className="text-xs text-[#525252] dark:text-[#D4D4D4] leading-relaxed">
+                  {apr.reason}
+                </p>
+              )}
+
+              {tab === 'pending' && canAuthorize ? (
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <input
+                    type="text"
+                    value={notes[apr.id] || ''}
+                    onChange={(e) => setNotes((p) => ({ ...p, [apr.id]: e.target.value }))}
+                    placeholder="Add a comment (optional)..."
+                    aria-label={`Review comment for ${apr.workflowTitle}`}
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] text-xs focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === apr.id}
+                      onClick={() => void handleAction(apr, 'approved')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#111111] dark:bg-white text-white dark:text-[#111111] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === apr.id}
+                      onClick={() => void handleAction(apr, 'changes_requested')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-black/15 dark:border-white/15 text-xs font-medium text-[#111111] dark:text-white cursor-pointer disabled:opacity-50"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Request changes</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === apr.id}
+                      onClick={() => void handleAction(apr, 'rejected')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs text-[#737373]">
+                  Decision: <span className="capitalize font-medium text-[#111111] dark:text-white">{apr.status.replace('_', ' ')}</span>
+                  {apr.reviewedBy ? ` by ${apr.reviewedBy}` : ''}
+                  {apr.reviewerNote ? ` — "${apr.reviewerNote}"` : ''}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

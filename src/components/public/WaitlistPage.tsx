@@ -11,7 +11,7 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
-import { apiGetPublic, apiPostPublic } from '../../lib/api';
+import { apiPostPublic } from '../../lib/api';
 
 interface WaitlistPageProps {
   onBackToHome: () => void;
@@ -88,29 +88,6 @@ const SHADER_PALETTES: Record<ShaderPaletteKey, ShaderPalette> = {
     faceTint: '#FFFFFF',
   },
 };
-
-const WAITLIST_AVATARS = [
-  {
-    src: '/src/assets/images/waitlist_avatar_founder_1795775960980.jpg',
-    alt: 'Ananya Rao, VP of Operations',
-    initials: 'AR',
-  },
-  {
-    src: '/src/assets/images/waitlist_avatar_director_1795775956413.jpg',
-    alt: 'Daniel Keller, Operations Director',
-    initials: 'DK',
-  },
-  {
-    src: '/src/assets/images/waitlist_avatar_designer_1795775956238.jpg',
-    alt: 'Mei Lin, Principal Systems Designer',
-    initials: 'ML',
-  },
-  {
-    src: '/src/assets/images/waitlist_avatar_engineer_1795775958069.jpg',
-    alt: 'Marcus Cole, Staff Platform Engineer',
-    initials: 'MC',
-  },
-];
 
 const ASCII_RAMP = ' .·:;+=*#%@';
 
@@ -546,38 +523,6 @@ const Interactive3DLogo: React.FC<Interactive3DLogoProps> = ({ palette, stageRef
   );
 };
 
-interface AvatarStackItemProps {
-  src: string;
-  alt: string;
-  initials: string;
-  ringClass: string;
-}
-
-const AvatarStackItem: React.FC<AvatarStackItemProps> = ({ src, alt, initials, ringClass }) => {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return (
-      <div
-        aria-label={alt}
-        className={`w-8 h-8 rounded-full ring-2 ${ringClass} bg-[#262626] text-white text-[11px] font-semibold flex items-center justify-center shrink-0`}
-      >
-        {initials}
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`w-8 h-8 rounded-full object-cover ring-2 ${ringClass} shrink-0`}
-    />
-  );
-};
-
 export const WaitlistPage: React.FC<WaitlistPageProps> = ({
   onBackToHome,
   onSignIn,
@@ -588,7 +533,6 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [totalCount, setTotalCount] = useState<number>(2418);
   const [enrollment, setEnrollment] = useState<{
     email: string;
     position: number;
@@ -602,22 +546,6 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
     y: 0.5,
     active: false,
   });
-
-  useEffect(() => {
-    let active = true;
-    apiGetPublic<{ totalCount: number }>('/api/waitlist/stats')
-      .then((res) => {
-        if (active && typeof res.totalCount === 'number' && res.totalCount > 0) {
-          setTotalCount(res.totalCount);
-        }
-      })
-      .catch(() => {
-        // Keep default count if offline
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleStagePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -658,9 +586,6 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
         position: res.entry.position,
         alreadyJoined: res.alreadyJoined,
       });
-      if (typeof res.totalCount === 'number') {
-        setTotalCount(res.totalCount);
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to join the waitlist right now.');
     } finally {
@@ -689,8 +614,8 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
     <div
       className={`min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 transition-colors duration-200 ${
         isLight
-          ? 'bg-[#FAFAFA] text-[#111111] selection:bg-[#111111] selection:text-white'
-          : 'bg-[#0A0A0A] text-white selection:bg-white selection:text-[#0A0A0A]'
+          ? 'bg-[#FAFAFA] text-[#111111] selection:bg-[#111111]! selection:text-white!'
+          : 'bg-[#0A0A0A] text-white selection:bg-white! selection:text-[#0A0A0A]!'
       }`}
     >
       {/* Left Panel: Conversion-First Waitlist Column */}
@@ -919,35 +844,6 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
               </div>
             </div>
           )}
-
-          {/* Social Proof Avatar Group & Live Counter */}
-          <div className="mt-7 flex items-center gap-3.5">
-            <div className="flex items-center -space-x-2.5">
-              {WAITLIST_AVATARS.map((person) => (
-                <AvatarStackItem
-                  key={person.alt}
-                  src={person.src}
-                  alt={person.alt}
-                  initials={person.initials}
-                  ringClass={isLight ? 'ring-[#FAFAFA]' : 'ring-[#0A0A0A]'}
-                />
-              ))}
-            </div>
-            <p
-              className={`text-xs leading-snug ${
-                isLight ? 'text-[#525252]' : 'text-[#A3A3A3]'
-              }`}
-            >
-              <span
-                className={`font-semibold tabular-nums ${
-                  isLight ? 'text-[#111111]' : 'text-white'
-                }`}
-              >
-                {totalCount.toLocaleString()}+
-              </span>{' '}
-              operations leaders joined
-            </p>
-          </div>
         </main>
 
         {/* Bottom Row: Quiet Footer Links & Social Icons */}
@@ -981,7 +877,7 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
               Create workspace
             </button>
             <a
-              href="mailto:hello@flowstate.ai"
+              href="mailto:pandyashweta.in@gmail.com"
               className={`transition-colors whitespace-nowrap ${
                 isLight ? 'hover:text-[#111111]' : 'hover:text-white'
               }`}

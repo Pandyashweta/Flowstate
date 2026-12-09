@@ -166,9 +166,44 @@ export interface UserProfile {
   updatedAt?: unknown;
 }
 
+export interface WorkflowStepItem {
+  id: string;
+  title: string;
+  ownerName: string;
+  ownerId?: string;
+  dueDate?: string;
+  status: 'todo' | 'in_progress' | 'completed' | 'blocked';
+  notes?: string;
+}
+
+export interface WorkflowShareItem {
+  id: string;
+  targetType: 'user' | 'department';
+  targetId: string;
+  targetLabel: string;
+  permission: 'view' | 'edit';
+  sharedByName: string;
+  sharedAtMs: number;
+}
+
+export interface WorkflowCommentItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAtMs: number;
+}
+
+export interface WorkflowViewerItem {
+  userId: string;
+  name: string;
+  seenAtMs: number;
+}
+
 export interface Workflow {
   id: string;
   ownerId: string;
+  ownerName?: string;
   workspaceId?: string;
   code: string;
   title: string;
@@ -182,8 +217,17 @@ export interface Workflow {
   troubleshootingSummary?: string;
   durationMs: number;
   steps: string[];
+  stepItems?: WorkflowStepItem[];
+  sharedWith?: WorkflowShareItem[];
+  comments?: WorkflowCommentItem[];
+  viewers?: WorkflowViewerItem[];
+  sharedWithMe?: boolean;
+  sharePermission?: 'view' | 'edit';
   ragSources: string[];
   dueDate?: string;
+  startedAtMs?: number;
+  completedAtMs?: number;
+  blockedReason?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }

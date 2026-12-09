@@ -40,17 +40,7 @@ import {
   MaskedHeadlineLine,
   ScrollReveal,
   ScrollTiltFrame,
-  SmoothAccordionBody,
 } from './MotionPrimitives';
-import {
-  FeatureVisualApprovals,
-  FeatureVisualExports,
-  FeatureVisualRag,
-  FeatureVisualVoice,
-  ProblemCardAsyncBrief,
-  ProblemCardOwnership,
-  ProblemCardTranscript,
-} from './LandingShowcases';
 
 interface PublicWebsiteProps {
   onSignIn: () => void;
@@ -204,53 +194,6 @@ const HERO_WORKFLOWS: MockWorkflowItem[] = [
   },
 ];
 
-const ARIXO_FEATURES = [
-  {
-    id: 'feature-1',
-    anchor: 'feature-1',
-    accordionTitle: 'Workflows & Tasks',
-    accordionBody:
-      'Create repeatable operational workflows, assign task owners and priorities, and track execution status across personal and professional work.',
-    cardTitle: 'Workflows & Tasks',
-    cardSubtitle:
-      'Organize personal and team tasks alongside structured multi-step workflows.',
-    visualType: 'voice' as const,
-  },
-  {
-    id: 'feature-2',
-    anchor: 'feature-2',
-    accordionTitle: 'Knowledge Base',
-    accordionBody:
-      'Upload PDF, DOCX, and TXT playbooks into your workspace Knowledge Base so your team always has searchable runbooks and SOPs.',
-    cardTitle: 'Centralized Knowledge Base',
-    cardSubtitle:
-      'Keep your SOPs, policies, and operational documents indexed and searchable in one place.',
-    visualType: 'rag' as const,
-  },
-  {
-    id: 'feature-3',
-    anchor: 'feature-3',
-    accordionTitle: 'Human Approval Gates',
-    accordionBody:
-      'High-impact steps pause automatically in the Approvals Queue for Owner, Admin, or Manager sign-off under strict 5-tier RBAC boundaries.',
-    cardTitle: 'Every sensitive task, human-approved',
-    cardSubtitle:
-      'Keep full velocity without risking silent actions. Reviewers inspect every detail before approving.',
-    visualType: 'approvals' as const,
-  },
-  {
-    id: 'feature-4',
-    anchor: 'feature-4',
-    accordionTitle: 'Workspaces & Audit Exports',
-    accordionBody:
-      'Manage personal and professional work in a clean workspace, track analytics, and download complete audit trails in CSV, JSON, or TXT anytime.',
-    cardTitle: 'Clean workspaces & audit exports',
-    cardSubtitle:
-      'Track execution analytics and export immutable records in open formats anytime.',
-    visualType: 'exports' as const,
-  },
-];
-
 interface TestimonialStory {
   id: string;
   name: string;
@@ -387,22 +330,19 @@ const FAQ_ITEMS = [
 
 const HOW_IT_WORKS_STEPS = [
   {
-    num: '01',
-    title: 'Set up your workspace',
-    body: 'Create a clean workspace for personal and professional work. Organize your groups and upload PDF, DOCX, or TXT playbooks.',
-    foot: 'Takes 60 seconds',
+    num: '1',
+    title: 'Create your workspace',
+    body: 'Add your team, upload the PDFs or docs you already rely on, and keep everything in one place.',
   },
   {
-    num: '02',
-    title: 'Organize workflows & tasks',
-    body: 'Build repeatable workflows, assign task owners, and track progress across your personal and work queues.',
-    foot: 'Clear ownership',
+    num: '2',
+    title: 'Break work into clear steps',
+    body: 'Write out a workflow, assign each step to a person, and share it with anyone who needs visibility.',
   },
   {
-    num: '03',
-    title: 'Approve & export anytime',
-    body: 'Review sensitive actions inside the Approvals Queue before execution - then export verifiable CSV, JSON, and TXT audit trails.',
-    foot: '100% auditable',
+    num: '3',
+    title: 'Approve before anything goes out',
+    body: 'Important actions wait for a quick human sign-off, so nothing happens by surprise.',
   },
 ];
 
@@ -459,10 +399,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     e3: true,
   });
 
-  // Features sticky left accordion + Scroll-Spy refs
-  const [openFeatureId, setOpenFeatureId] = useState<string>(ARIXO_FEATURES[0].id);
-  const featureCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
-
   // Testimonials video story modal + view more toggle
   const [activeStoryModal, setActiveStoryModal] = useState<TestimonialStory | null>(null);
   const [showMoreTestimonials, setShowMoreTestimonials] = useState(false);
@@ -492,33 +428,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
       window.clearInterval(secTimer);
       window.clearInterval(lineTimer);
     };
-  }, [subPage.view]);
-
-  // Real IntersectionObserver Scroll-Spy for Arixo Sticky Left Accordion
-  useEffect(() => {
-    if (subPage.view !== 'home' || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible.length > 0) {
-          const id = visible[0].target.getAttribute('data-feature-id');
-          if (id) setOpenFeatureId(id);
-        }
-      },
-      {
-        rootMargin: '-28% 0px -38% 0px',
-        threshold: [0.2, 0.45, 0.7],
-      }
-    );
-
-    ARIXO_FEATURES.forEach((f) => {
-      const node = featureCardRefs.current[f.id];
-      if (node) observer.observe(node);
-    });
-
-    return () => observer.disconnect();
   }, [subPage.view]);
 
   const navigateSubPage = useCallback((next: PublicSubPage, pushHistory = true) => {
@@ -580,14 +489,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     [subPage.view, navigateSubPage]
   );
 
-  const handleSelectFeatureAccordion = (featureId: string) => {
-    setOpenFeatureId(featureId);
-    const target = document.getElementById(featureId);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  };
-
   const filteredHeroWorkflows = HERO_WORKFLOWS.filter((wf) => {
     const matchesSidebar =
       sidebarFilter === 'All'
@@ -620,12 +521,20 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
       : null;
 
   const navItems = [
-    { key: 'features', label: 'Features', action: () => navigateHomeSection('features'), active: false },
-    { key: 'how', label: 'How it works', action: () => navigateHomeSection('how-it-works'), active: false },
-    { key: 'waitlist', label: 'Waitlist', action: onOpenWaitlist, active: false },
+    { key: 'home', label: 'Home', icon: Home, action: () => navigateSubPage({ view: 'home' }), active: subPage.view === 'home' },
+    { key: 'how', label: 'How it works', icon: GitBranch, action: () => navigateHomeSection('how-it-works'), active: false },
+    { key: 'waitlist', label: 'Waitlist', icon: Sparkles, action: onOpenWaitlist, active: false, externalArrow: true },
+    {
+      key: 'blog',
+      label: 'Blog',
+      icon: BookOpen,
+      action: () => navigateSubPage({ view: 'blog' }),
+      active: subPage.view === 'blog' || subPage.view === 'blog-post',
+    },
     {
       key: 'contact',
       label: 'Contact',
+      icon: ArrowUpRight,
       action: () => navigateSubPage({ view: 'contact' }),
       active: subPage.view === 'contact',
     },
@@ -635,128 +544,131 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     <MotionConfig reducedMotion="user">
       <div
         id="top"
-        className="min-h-screen bg-white text-black flex flex-col font-sans selection:bg-black selection:text-white"
+        className="min-h-screen bg-white text-black flex flex-col md:pl-[176px] font-sans selection:bg-black selection:text-white"
       >
-        {/* FLOATING ARIXO NAVBAR (White surface, black ink, black dot, NO Pricing, Framer entrance & hover physics) */}
-        <motion.header
-          initial={{ y: -14, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.55, delay: 0.05, ease: ARIXO_EASE }}
-          className="sticky top-0 z-40 w-full px-4 sm:px-8 pt-4 pb-2 pointer-events-none"
-        >
-          <div
-            className={`pointer-events-auto max-w-[1120px] mx-auto flex items-center justify-between gap-8 px-4 sm:px-6 h-14 rounded-2xl border transition-all duration-300 ${
-              navScrolled
-                ? 'bg-white/95 backdrop-blur-md border-black/[0.1] shadow-[0_8px_30px_rgba(0,0,0,0.06)]'
-                : 'bg-white/90 backdrop-blur-sm border-black/[0.07] shadow-[0_2px_12px_rgba(0,0,0,0.025)]'
-            }`}
-          >
-            {/* Zone 1: Single-line Wordmark + Signature Black Dot */}
+        {/* DESKTOP LEFT BLACK RAIL HEADER (VSCO-Inspired Editorial Rail) */}
+        <aside className="hidden md:flex fixed inset-y-0 left-0 z-40 w-[176px] bg-black text-white border-r border-white/10 flex-col justify-between px-4 py-6">
+          <div className="space-y-8">
             <button
               type="button"
               onClick={() => navigateSubPage({ view: 'home' })}
-              className="group inline-flex items-baseline font-display text-[23px] font-semibold tracking-[-0.06em] leading-none text-black whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black rounded-sm"
+              className="inline-flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white rounded-md"
             >
-              <span>Flowstate</span>
-              <span className="text-black font-bold transition-transform duration-200 group-hover:scale-125 inline-block">
-                .
+              <img
+                src="/icons/favicon_io/apple-touch-icon.png"
+                alt="FLOWSTATE"
+                className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
+              />
+              <span className="font-display text-[13px] font-semibold tracking-[0.12em] uppercase text-white">
+                FLOWSTATE
               </span>
             </button>
 
-            {/* Zone 2: Clean Single-Line Text Nav Links with Sliding Hover Backdrop (NO Pricing) */}
-            <nav
-              aria-label="Primary navigation"
-              onMouseLeave={() => setHoveredNav(null)}
-              className="hidden md:flex items-center gap-1 text-[14px] font-normal text-neutral-600"
-            >
-              {navItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onMouseEnter={() => setHoveredNav(item.key)}
-                  onClick={item.action}
-                  className={`relative px-3.5 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    item.active ? 'text-black font-medium' : 'hover:text-black'
-                  }`}
-                >
-                  {hoveredNav === item.key && (
-                    <motion.span
-                      layoutId="arixoNavHover"
-                      transition={ARIXO_SNAPPY_SPRING}
-                      className="absolute inset-0 bg-black/[0.045] rounded-lg"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
-                </button>
-              ))}
+            <nav aria-label="Primary navigation" className="space-y-1.5">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={item.action}
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-[11px] font-display uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                      item.active
+                        ? 'text-white bg-white/10 font-semibold'
+                        : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 truncate">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.externalArrow && <ArrowUpRight className="w-3 h-3 shrink-0 opacity-70" />}
+                  </button>
+                );
+              })}
             </nav>
-
-            {/* Zone 3: Sign in + Primary CTA with spring press */}
-            <div className="hidden md:flex items-center gap-4 shrink-0">
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="text-[14px] font-medium text-neutral-700 hover:text-black transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Sign in
-              </button>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.97 }}
-                transition={ARIXO_SNAPPY_SPRING}
-                onClick={onRegister}
-                className="group inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-black hover:bg-neutral-800 text-white text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Get Started</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </motion.button>
-            </div>
-
-            {/* Mobile Menu Button */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="md:hidden w-9 h-9 rounded-lg border border-black/10 flex items-center justify-center text-black hover:bg-neutral-100 transition-colors cursor-pointer"
-            >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
           </div>
 
-          {/* Animated Mobile Dropdown */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={onRegister}
+              className="w-full py-2.5 px-4 rounded-full bg-white hover:bg-neutral-200 text-black text-[11px] font-display font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer"
+            >
+              Get started
+            </button>
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="w-full py-2.5 px-4 rounded-full border border-white/30 hover:border-white text-white text-[11px] font-display font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer"
+            >
+              Sign in
+            </button>
+          </div>
+        </aside>
+
+        {/* MOBILE TOP BLACK HEADER */}
+        <header className="md:hidden sticky top-0 z-40 bg-black text-white border-b border-white/10 px-4 h-14 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => navigateSubPage({ view: 'home' })}
+            className="inline-flex items-center gap-2.5 cursor-pointer"
+          >
+            <img
+              src="/icons/favicon_io/apple-touch-icon.png"
+              alt="FLOWSTATE"
+              className="w-7 h-7 rounded-full object-cover border border-white/20"
+            />
+            <span className="font-display text-xs font-semibold tracking-[0.12em] uppercase text-white">
+              FLOWSTATE
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="w-9 h-9 rounded-lg border border-white/20 flex items-center justify-center text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+
           <AnimatePresence>
             {mobileMenuOpen && (
               <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ duration: 0.22, ease: ARIXO_EASE }}
-                className="pointer-events-auto md:hidden max-w-[1120px] mx-auto mt-2 p-5 rounded-2xl border border-black/10 bg-white shadow-xl space-y-4"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2, ease: ARIXO_EASE }}
+                className="fixed inset-x-0 top-14 bg-black border-b border-white/15 p-5 space-y-4 z-50"
               >
-                <div className="flex flex-col space-y-2.5 text-sm font-medium text-neutral-700">
-                  {navItems.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        item.action();
-                      }}
-                      className="text-left py-1 hover:text-black cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+                <div className="flex flex-col space-y-2">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          item.action();
+                        }}
+                        className="flex items-center gap-2.5 py-2 text-xs font-display uppercase tracking-[0.12em] text-neutral-300 hover:text-white text-left cursor-pointer"
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="pt-3 border-t border-black/10 flex items-center gap-2.5">
+                <div className="pt-3 border-t border-white/15 flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
                       onSignIn();
                     }}
-                    className="flex-1 py-2.5 rounded-lg border border-neutral-300 text-xs font-medium text-black cursor-pointer"
+                    className="flex-1 py-2.5 rounded-full border border-white/30 text-[11px] font-mono uppercase tracking-[0.12em] text-white cursor-pointer"
                   >
                     Sign in
                   </button>
@@ -766,15 +678,15 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       setMobileMenuOpen(false);
                       onRegister();
                     }}
-                    className="flex-1 py-2.5 rounded-lg bg-black text-white text-xs font-medium cursor-pointer"
+                    className="flex-1 py-2.5 rounded-full bg-white text-black text-[11px] font-mono font-semibold uppercase tracking-[0.12em] cursor-pointer"
                   >
-                    Get Started
+                    Get started
                   </button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.header>
+        </header>
 
         {/* Sub-pages: Blog Archive, Single Blog Reader, Contact */}
         {subPage.view === 'blog' && (
@@ -806,19 +718,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               <div className="max-w-[1280px] mx-auto flex flex-col items-start gap-8">
                 {/* Left-Aligned Header Stack */}
                 <div className="flex flex-col items-start gap-5 max-w-[820px]">
-                  {/* Clean Unboxed Eyebrow */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.55, delay: 0.06, ease: ARIXO_EASE }}
-                    className="inline-flex items-center gap-2.5 text-[13px] font-medium text-neutral-600"
-                  >
-                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] bg-black text-white font-display font-bold text-[11px]">
-                      F
-                    </span>
-                    <span>Personal &amp; Professional Workspace</span>
-                  </motion.div>
-
                   {/* Masked Line-by-Line Editorial Display Headline with Signature Black Dot */}
                   <h1
                     className="font-display font-medium tracking-[-0.045em] leading-[1.03] text-black [text-wrap:balance]"
@@ -1178,166 +1077,45 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               </div>
             </section>
 
-            {/* 2. WHAT FLOWSTATE DOES - 3-STEP EDITORIAL SEQUENCE */}
+            {/* 2. HOW IT WORKS - CALM EDITORIAL LIST (NO BOXES, NO ICON BADGES) */}
             <section
               id="how-it-works"
               className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
             >
-              <div className="max-w-[1280px] mx-auto">
-                <ScrollReveal className="max-w-[680px] mb-14 space-y-3">
+              <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+                <ScrollReveal className="lg:col-span-5 space-y-4">
                   <h2
                     className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
-                    style={{ fontSize: 'clamp(2.25rem, 4.6vw, 3.75rem)' }}
+                    style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.35rem)' }}
                   >
-                    Three steps<span className="text-black">.</span> Then forget about it
-                    <span className="text-black">.</span>
+                    How it works.
                   </h2>
-                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed">
-                    Set up once. Flowstate handles every operational workflow from there.
+                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-[34ch]">
+                    Three simple habits that keep your team on the same page without extra meetings.
                   </p>
                 </ScrollReveal>
 
-                {/* Drawing Hairline Progress Rule */}
-                <div className="relative h-px bg-black/[0.08] mb-10 overflow-hidden">
-                  <motion.div
-                    initial={{ scaleX: 0 }}
-                    whileInView={{ scaleX: 1 }}
-                    viewport={{ once: true, amount: 0.4 }}
-                    transition={{ duration: 0.95, ease: ARIXO_EASE }}
-                    style={{ transformOrigin: 'left center' }}
-                    className="absolute inset-0 bg-black"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-12">
+                <div className="lg:col-span-7 divide-y divide-black/[0.08]">
                   {HOW_IT_WORKS_STEPS.map((step, idx) => (
                     <ScrollReveal
                       key={step.num}
-                      delay={idx * 0.12}
-                      className="group flex flex-col justify-between gap-6"
+                      delay={idx * 0.08}
+                      className="py-7 first:pt-0 last:pb-0 flex items-baseline gap-6 sm:gap-8"
                     >
-                      <div className="space-y-4">
-                        <div className="font-mono text-[14px] font-medium text-black tabular-nums">
-                          {step.num}
-                        </div>
-                        <h3 className="font-display text-[20px] font-medium tracking-[-0.02em] text-black">
+                      <span className="font-display text-lg font-medium text-neutral-400 tabular-nums shrink-0">
+                        {step.num}
+                      </span>
+                      <div className="space-y-1.5">
+                        <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-black">
                           {step.title}
                         </h3>
-                        <p className="text-[14px] text-neutral-600 leading-relaxed">
+                        <p className="text-[15px] text-neutral-600 leading-relaxed max-w-[52ch]">
                           {step.body}
                         </p>
-                      </div>
-                      <div className="inline-flex items-center gap-1.5 text-[13px] font-medium text-black">
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-                        <span>{step.foot}</span>
                       </div>
                     </ScrollReveal>
                   ))}
                 </div>
-              </div>
-            </section>
-
-            {/* 3. FEATURES SECTION - CLEAN 2-COLUMN EDITORIAL ACCORDION */}
-            <section
-              id="features"
-              className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
-            >
-              <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-                <ScrollReveal className="lg:col-span-5 space-y-3">
-                  <h2
-                    className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
-                    style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.5rem)' }}
-                  >
-                    Everything your operations need<span className="text-black">.</span>
-                  </h2>
-                  <p className="text-base text-neutral-600 leading-relaxed">
-                    Four core capabilities built for personal and professional workspaces.
-                  </p>
-                </ScrollReveal>
-
-                <ScrollReveal
-                  delay={0.1}
-                  className="lg:col-span-7 divide-y divide-black/[0.08] border-y border-black/[0.08]"
-                >
-                  {ARIXO_FEATURES.map((feat, idx) => {
-                    const isOpen = openFeatureId === feat.id;
-                    return (
-                      <div key={feat.id}>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          onClick={() => handleSelectFeatureAccordion(feat.id)}
-                          className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer group"
-                        >
-                          <div className="flex items-baseline gap-3">
-                            <span className="font-mono text-[11px] tabular-nums text-neutral-400">
-                              0{idx + 1}
-                            </span>
-                            <span className="font-display text-[17px] font-medium text-black group-hover:text-neutral-700 transition-colors">
-                              {feat.accordionTitle}
-                            </span>
-                          </div>
-                          <motion.span
-                            animate={{ rotate: isOpen ? 45 : 0 }}
-                            transition={{ duration: 0.22, ease: ARIXO_EASE }}
-                            className="text-black shrink-0"
-                          >
-                            <Plus className="w-4 h-4" />
-                          </motion.span>
-                        </button>
-                        <SmoothAccordionBody isOpen={isOpen}>
-                          <div className="pb-6 pl-7 pr-8 text-[14px] text-neutral-600 leading-relaxed">
-                            {feat.accordionBody}
-                          </div>
-                        </SmoothAccordionBody>
-                      </div>
-                    );
-                  })}
-                </ScrollReveal>
-              </div>
-            </section>
-
-            {/* 9. FINAL CONVERSION BANNER (Architectural Monochrome Frame + Scroll Reveal) */}
-            <section className="py-24 sm:py-32 px-6 sm:px-12 border-t border-black/[0.07] bg-white">
-              <div className="max-w-[1280px] mx-auto">
-                <ScrollReveal>
-                  <div className="rounded-3xl border border-black/[0.08] bg-[#F7F7F7] px-6 sm:px-14 py-16 sm:py-24 flex flex-col items-center text-center">
-                    <h2
-                      className="font-display font-medium tracking-[-0.045em] leading-[1.04] text-black mb-5 max-w-2xl [text-wrap:balance]"
-                      style={{ fontSize: 'clamp(2.35rem, 5vw, 4.25rem)' }}
-                    >
-                      Your next workflow starts in a few minutes
-                      <span className="text-black">.</span>
-                    </h2>
-                    <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-xl mb-9">
-                      Flowstate captures your command, grounds it in your playbooks, and delivers structured workflows, tasks, and approvals - before you even close the tab.
-                    </p>
-
-                    <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
-                      <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.97 }}
-                        transition={ARIXO_SNAPPY_SPRING}
-                        onClick={onRegister}
-                        className="group inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-black hover:bg-neutral-800 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>Start for free</span>
-                        <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                      </motion.button>
-                      <motion.button
-                        type="button"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.97 }}
-                        transition={ARIXO_SNAPPY_SPRING}
-                        onClick={onOpenWaitlist}
-                        className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-white hover:bg-neutral-100 text-black border border-black/15 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>Join early access waitlist</span>
-                      </motion.button>
-                    </div>
-                  </div>
-                </ScrollReveal>
               </div>
             </section>
           </main>

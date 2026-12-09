@@ -251,10 +251,45 @@ export interface DbInvitation {
   respondedAtMs?: number;
 }
 
+export interface DbWorkflowStep {
+  id: string;
+  title: string;
+  ownerName: string;
+  ownerId?: string;
+  dueDate?: string;
+  status: 'todo' | 'in_progress' | 'completed' | 'blocked';
+  notes?: string;
+}
+
+export interface DbWorkflowShare {
+  id: string;
+  targetType: 'user' | 'department';
+  targetId: string;
+  targetLabel: string;
+  permission: 'view' | 'edit';
+  sharedByName: string;
+  sharedAtMs: number;
+}
+
+export interface DbWorkflowComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAtMs: number;
+}
+
+export interface DbWorkflowViewer {
+  userId: string;
+  name: string;
+  seenAtMs: number;
+}
+
 export interface DbWorkflow {
   id: string;
   workspaceId: string;
   createdByUserId: string;
+  ownerName?: string;
   code: string;
   title: string;
   description: string;
@@ -267,8 +302,15 @@ export interface DbWorkflow {
   troubleshootingSummary?: string;
   durationMs: number;
   steps: string[];
+  stepItems?: DbWorkflowStep[];
+  sharedWith?: DbWorkflowShare[];
+  comments?: DbWorkflowComment[];
+  viewers?: DbWorkflowViewer[];
   ragSources: string[];
   dueDate?: string;
+  startedAtMs?: number;
+  completedAtMs?: number;
+  blockedReason?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -343,6 +385,8 @@ export interface DbApproval {
   reason: string;
   proposedPayload: string;
   requestedBy: string;
+  requestedByUserId?: string;
+  reviewerId?: string;
   status: 'pending' | 'approved' | 'rejected' | 'changes_requested';
   reviewerNote?: string;
   reviewedBy?: string;
@@ -760,6 +804,10 @@ class FlowstateDatabase {
     return this.store.workspaces.find((w) => w.id === workspaceId);
   }
 
+  listAllWorkspaces(): DbWorkspace[] {
+    return [...this.store.workspaces];
+  }
+
   getOrganizationById(orgId: string): DbOrganization | undefined {
     return this.store.organizations.find((o) => o.id === orgId);
   }
@@ -798,6 +846,34 @@ class FlowstateDatabase {
       throw err;
     }
     return { workspace, member, permissions };
+  }
+
+  addWorkspaceMember(input: {
+    workspaceId: string;
+    userId: string;
+    email: string;
+    name: string;
+    roleId: RoleId;
+    department?: string;
+  }): DbWorkspaceMember {
+    const existing = this.getMembership(input.userId, input.workspaceId);
+    if (existing) return existing;
+    const now = Date.now();
+    const member: DbWorkspaceMember = {
+      id: makeId('mem'),
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      email: input.email.trim().toLowerCase(),
+      name: input.name.trim(),
+      roleId: input.roleId,
+      department: input.department || 'Operations',
+      status: 'active',
+      joinedAtMs: now,
+      updatedAtMs: now,
+    };
+    this.store.workspaceMembers.push(member);
+    this.persist();
+    return member;
   }
 
   listUserWorkspaces(userId: string): {
@@ -1335,10 +1411,73 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
       this.seedWorkspaceIntegrations(workspaceId);
       this.persist();
     }
-    const workflows = this.store.workflows
+    const currentUser = this.findUserById(userId);
+    const currentMember = this.getMembership(userId, workspaceId);
+    const currentEmail = (currentUser?.email || '').toLowerCase();
+    const currentDept = (currentMember?.department || '').toLowerCase();
+
+    const mapWorkflow = (w: DbWorkflow, sharedWithMe = false, sharePermission?: 'view' | 'edit') => {
+      const ownerProfile = this.getUserProfile(w.createdByUserId || defaultOwnerId);
+      const stepItems: DbWorkflowStep[] =
+        Array.isArray(w.stepItems) && w.stepItems.length > 0
+          ? w.stepItems
+          : (w.steps || []).map((title, idx) => ({
+              id: `stp-${w.id}-${idx + 1}`,
+              title,
+              ownerName: w.ownerName || ownerProfile?.displayName || 'Unassigned',
+              ownerId: w.createdByUserId || defaultOwnerId,
+              dueDate: w.dueDate,
+              status: w.status === 'completed' ? 'completed' : w.status === 'in_progress' && idx === 0 ? 'in_progress' : 'todo',
+            }));
+      return {
+        ...w,
+        ownerId: w.createdByUserId || defaultOwnerId,
+        ownerName: w.ownerName || ownerProfile?.displayName || 'Workspace Member',
+        stepItems,
+        steps: stepItems.map((s) => s.title),
+        sharedWith: w.sharedWith || [],
+        comments: w.comments || [],
+        viewers: w.viewers || [],
+        sharedWithMe,
+        sharePermission,
+      };
+    };
+
+    const workspaceWorkflows = this.store.workflows
       .filter((w) => w.workspaceId === workspaceId)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-      .map((w) => ({ ...w, ownerId: w.createdByUserId || defaultOwnerId }));
+      .map((w) => mapWorkflow(w, false));
+
+    const sharedWorkflows = this.store.workflows
+      .filter((w) => {
+        if (w.workspaceId === workspaceId) return false;
+        const shares = w.sharedWith || [];
+        return shares.some((s) => {
+          if (s.targetType === 'user') {
+            return (
+              s.targetId === userId ||
+              (currentEmail && s.targetId.toLowerCase() === currentEmail)
+            );
+          }
+          if (s.targetType === 'department' && currentDept) {
+            return s.targetId.toLowerCase() === currentDept;
+          }
+          return false;
+        });
+      })
+      .map((w) => {
+        const shares = w.sharedWith || [];
+        const matched = shares.find(
+          (s) =>
+            (s.targetType === 'user' &&
+              (s.targetId === userId || (currentEmail && s.targetId.toLowerCase() === currentEmail))) ||
+            (s.targetType === 'department' && currentDept && s.targetId.toLowerCase() === currentDept)
+        );
+        return mapWorkflow(w, true, matched?.permission || 'view');
+      });
+
+    const workflows = [...workspaceWorkflows, ...sharedWorkflows].sort(
+      (a, b) => b.updatedAtMs - a.updatedAtMs
+    );
     const tasks = this.store.tasks
       .filter((t) => t.workspaceId === workspaceId)
       .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
@@ -1388,8 +1527,30 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
   createWorkflow(input: Omit<DbWorkflow, 'id' | 'code' | 'createdAtMs' | 'updatedAtMs'>): DbWorkflow {
     const now = Date.now();
     const count = this.store.workflows.filter((w) => w.workspaceId === input.workspaceId).length + 1;
+    const ownerProfile = this.getUserProfile(input.createdByUserId);
+    const ownerName = input.ownerName || ownerProfile?.displayName || 'Workspace Member';
+    const stepItems: DbWorkflowStep[] =
+      Array.isArray(input.stepItems) && input.stepItems.length > 0
+        ? input.stepItems
+        : (input.steps || []).map((title, idx) => ({
+            id: makeId('stp'),
+            title,
+            ownerName,
+            ownerId: input.createdByUserId,
+            dueDate: input.dueDate,
+            status: input.status === 'completed' ? 'completed' : 'todo',
+          }));
     const wf: DbWorkflow = {
       ...input,
+      ownerName,
+      stepItems,
+      steps: stepItems.map((s) => s.title),
+      sharedWith: input.sharedWith || [],
+      comments: input.comments || [],
+      viewers: [{ userId: input.createdByUserId, name: ownerName, seenAtMs: now }],
+      startedAtMs:
+        input.status === 'in_progress' || input.status === 'completed' ? input.startedAtMs || now : undefined,
+      completedAtMs: input.status === 'completed' ? input.completedAtMs || now : undefined,
       id: makeId('wf'),
       code: `WF-${100 + count}`,
       createdAtMs: now,
@@ -1533,10 +1694,11 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
   }
 
   updateWorkflow(workspaceId: string, workflowId: string, patch: Partial<DbWorkflow>): DbWorkflow {
-    const wf = this.store.workflows.find(
-      (w) => w.id === workflowId && w.workspaceId === workspaceId
-    );
-    if (!wf) throw new Error('Workflow not found in active workspace.');
+    const wf = this.store.workflows.find((w) => w.id === workflowId);
+    if (!wf) throw new Error('Workflow not found.');
+    if (wf.workspaceId !== workspaceId && !(wf.sharedWith || []).some((s) => s.permission === 'edit')) {
+      throw new Error('Workflow not found in active workspace.');
+    }
     const allowed: (keyof DbWorkflow)[] = [
       'title',
       'description',
@@ -1547,17 +1709,206 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
       'troubleshootingSummary',
       'durationMs',
       'steps',
-      'ragSources',
+      'stepItems',
+      'sharedWith',
+      'comments',
+      'viewers',
       'dueDate',
+      'blockedReason',
+      'startedAtMs',
+      'completedAtMs',
     ];
     for (const key of allowed) {
       if (patch[key] !== undefined) {
         (wf as unknown as Record<string, unknown>)[key] = patch[key];
       }
     }
+
+    // Sync string steps & automatic status transitions when stepItems change
+    if (Array.isArray(patch.stepItems)) {
+      wf.steps = patch.stepItems.map((s) => s.title);
+      if (patch.status === undefined && wf.status !== 'awaiting_approval') {
+        const allDone =
+          patch.stepItems.length > 0 && patch.stepItems.every((s) => s.status === 'completed');
+        const anyBlocked = patch.stepItems.some((s) => s.status === 'blocked');
+        const anyStarted = patch.stepItems.some(
+          (s) => s.status === 'in_progress' || s.status === 'completed'
+        );
+        if (anyBlocked) wf.status = 'blocked';
+        else if (allDone) wf.status = 'completed';
+        else if (anyStarted) wf.status = 'in_progress';
+        else wf.status = 'draft';
+      }
+    }
+
+    const now = Date.now();
+    if (wf.status === 'in_progress' && !wf.startedAtMs) {
+      wf.startedAtMs = now;
+    }
+    if (wf.status === 'completed') {
+      if (!wf.startedAtMs) wf.startedAtMs = wf.createdAtMs;
+      if (!wf.completedAtMs) wf.completedAtMs = now;
+      wf.durationMs = Math.max(0, wf.completedAtMs - wf.startedAtMs);
+    } else if (patch.status && patch.status !== 'completed') {
+      wf.completedAtMs = undefined;
+    }
+
+    wf.updatedAtMs = now;
+    this.persist();
+    return wf;
+  }
+
+  shareWorkflow(
+    workspaceId: string,
+    workflowId: string,
+    input: {
+      targetType: 'user' | 'department';
+      targetId: string;
+      targetLabel: string;
+      permission: 'view' | 'edit';
+      sharedByUserId: string;
+      sharedByName: string;
+    }
+  ): DbWorkflow {
+    const wf = this.store.workflows.find(
+      (w) => w.id === workflowId && w.workspaceId === workspaceId
+    );
+    if (!wf) throw new Error('Workflow not found in active workspace.');
+
+    const shares = wf.sharedWith ? [...wf.sharedWith] : [];
+    const normTarget = input.targetId.trim().toLowerCase();
+    const existingIdx = shares.findIndex(
+      (s) => s.targetType === input.targetType && s.targetId.toLowerCase() === normTarget
+    );
+    const shareItem: DbWorkflowShare = {
+      id: makeId('shr'),
+      targetType: input.targetType,
+      targetId: input.targetId.trim(),
+      targetLabel: input.targetLabel.trim() || input.targetId.trim(),
+      permission: input.permission,
+      sharedByName: input.sharedByName,
+      sharedAtMs: Date.now(),
+    };
+    if (existingIdx >= 0) shares[existingIdx] = shareItem;
+    else shares.push(shareItem);
+
+    wf.sharedWith = shares;
+    wf.updatedAtMs = Date.now();
+    this.persist();
+
+    // Notify recipient if user exists
+    if (input.targetType === 'user') {
+      const targetUser =
+        this.findUserById(input.targetId) || this.findUserByEmail(input.targetId);
+      if (targetUser && targetUser.id !== input.sharedByUserId) {
+        const targetWorkspaces = this.listUserWorkspaces(targetUser.id);
+        const targetWsId = targetWorkspaces[0]?.workspace.id || workspaceId;
+        this.addNotification({
+          workspaceId: targetWsId,
+          userId: targetUser.id,
+          type: 'system',
+          title: `Workflow shared with you: ${wf.title}`,
+          message: `${input.sharedByName} shared "${wf.title}" with ${input.permission} access.`,
+          linkSection: 'workflows',
+        });
+      }
+    }
+
+    return wf;
+  }
+
+  addWorkflowComment(
+    workflowId: string,
+    authorId: string,
+    authorName: string,
+    text: string
+  ): DbWorkflow {
+    const wf = this.store.workflows.find((w) => w.id === workflowId);
+    if (!wf) throw new Error('Workflow not found.');
+    const comments = wf.comments ? [...wf.comments] : [];
+    comments.push({
+      id: makeId('cmt'),
+      authorId,
+      authorName,
+      text: text.trim(),
+      createdAtMs: Date.now(),
+    });
+    wf.comments = comments;
     wf.updatedAtMs = Date.now();
     this.persist();
     return wf;
+  }
+
+  recordWorkflowView(workflowId: string, userId: string, name: string): DbWorkflow {
+    const wf = this.store.workflows.find((w) => w.id === workflowId);
+    if (!wf) throw new Error('Workflow not found.');
+    const viewers = (wf.viewers || []).filter((v) => v.userId !== userId);
+    viewers.unshift({ userId, name, seenAtMs: Date.now() });
+    wf.viewers = viewers.slice(0, 12);
+    this.persist();
+    return wf;
+  }
+
+  submitWorkflowForApproval(input: {
+    workspaceId: string;
+    workflowId: string;
+    requestedByUserId: string;
+    requestedByName: string;
+    reason?: string;
+    reviewerId?: string;
+  }): { workflow: DbWorkflow; approval: DbApproval } {
+    const wf = this.store.workflows.find(
+      (w) => w.id === input.workflowId && w.workspaceId === input.workspaceId
+    );
+    if (!wf) throw new Error('Workflow not found in active workspace.');
+
+    wf.status = 'awaiting_approval';
+    wf.updatedAtMs = Date.now();
+
+    const now = Date.now();
+    const apr: DbApproval = {
+      id: makeId('apr'),
+      workspaceId: input.workspaceId,
+      workflowId: wf.id,
+      workflowTitle: wf.title,
+      actionType: 'Workflow Approval',
+      integrationTarget: wf.category || 'Operations',
+      isSimulated: false,
+      riskLevel: wf.priority === 'critical' || wf.priority === 'high' ? 'high' : 'medium',
+      reason: input.reason?.trim() || `Submitted by ${input.requestedByName} for review.`,
+      proposedPayload: JSON.stringify({
+        workflowCode: wf.code,
+        steps: (wf.stepItems || []).map((s) => s.title),
+      }),
+      requestedBy: input.requestedByName,
+      requestedByUserId: input.requestedByUserId,
+      reviewerId: input.reviewerId,
+      status: 'pending',
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+    this.store.approvals.push(apr);
+
+    // Notify reviewers other than requester
+    const members = this.listWorkspaceMembers(input.workspaceId);
+    for (const m of members) {
+      if (
+        m.userId !== input.requestedByUserId &&
+        ['Owner', 'Admin', 'Manager'].includes(m.roleId)
+      ) {
+        this.addNotification({
+          workspaceId: input.workspaceId,
+          userId: m.userId,
+          type: 'approval_request',
+          title: `Approval needed: ${wf.title}`,
+          message: `${input.requestedByName} submitted "${wf.title}" for approval.`,
+          linkSection: 'approvals',
+        });
+      }
+    }
+
+    this.persist();
+    return { workflow: wf, approval: apr };
   }
 
   deleteWorkflow(workspaceId: string, workflowId: string): void {
@@ -1685,12 +2036,24 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     approvalId: string,
     decision: 'approved' | 'rejected' | 'changes_requested',
     reviewedBy: string,
-    reviewerNote?: string
+    reviewerNote?: string,
+    reviewerUserId?: string
   ): DbApproval {
     const apr = this.store.approvals.find(
       (a) => a.id === approvalId && a.workspaceId === workspaceId
     );
     if (!apr) throw new Error('Approval request not found in active workspace.');
+    if (
+      reviewerUserId &&
+      apr.requestedByUserId &&
+      apr.requestedByUserId === reviewerUserId
+    ) {
+      const err = new Error(
+        'You cannot approve or reject your own request. Ask another team reviewer.'
+      ) as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
     apr.status = decision;
     apr.reviewedBy = reviewedBy;
     apr.reviewerNote = reviewerNote || '';
