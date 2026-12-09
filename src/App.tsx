@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Briefcase, Building2, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ApprovalsView } from './components/ApprovalsView';
 import { AuthView } from './components/auth/AuthView';
@@ -9,10 +9,11 @@ import { InstallPromptModal } from './components/InstallPromptModal';
 import { IntegrationsView } from './components/IntegrationsView';
 import { KnowledgeBaseView } from './components/KnowledgeBaseView';
 import { InsightModal, NewWorkflowModal } from './components/Modals';
-import { OrganizationOnboardingView } from './components/onboarding/OrganizationOnboardingView';
-import { PersonalOnboardingView } from './components/onboarding/PersonalOnboardingView';
 import { PublicWebsite } from './components/public/PublicWebsite';
 import { WaitlistPage } from './components/public/WaitlistPage';
+import { AdminPortalPage } from './components/portal/AdminPortalPage';
+import { RoleSignInPage } from './components/portal/RoleSignInPage';
+import { TeamPortalPage } from './components/portal/TeamPortalPage';
 import { ProductTour } from './components/ProductTour';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
@@ -32,7 +33,6 @@ import {
   ProposedWorkflowDraft,
   RagCitation,
   Workflow,
-  WorkspaceType,
 } from './types';
 
 const DEFAULT_OPERATIONAL_DOMAINS = [
@@ -50,7 +50,7 @@ function FlowstateApp() {
   const data = useFlowstateData();
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [departmentFilter, setDepartmentFilter] = useState<string>('All');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [themePreference, setThemePreference] = useState<'light' | 'dark' | 'system'>('light');
@@ -371,7 +371,31 @@ function FlowstateApp() {
     }
   }, [data.workflows, data.approvals, data.tasks]);
 
+  const [portalPath, setPortalPath] = useState<'/signin' | '/admin' | '/team' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const p = window.location.pathname.replace(/\/+$/, '');
+    if (p === '/signin' || p === '/admin' || p === '/team') return p;
+    return null;
+  });
+
+  const navigatePortal = useCallback((nextPath: '/signin' | '/admin' | '/team') => {
+    setPortalPath(nextPath);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', nextPath);
+    }
+  }, []);
+
   // Loading state while auth is initializing
+  if (portalPath === '/signin') {
+    return <RoleSignInPage onSuccess={(redirectTo) => navigatePortal(redirectTo)} />;
+  }
+  if (portalPath === '/admin') {
+    return <AdminPortalPage onNavigate={navigatePortal} />;
+  }
+  if (portalPath === '/team') {
+    return <TeamPortalPage onNavigate={navigatePortal} />;
+  }
+
   if (!data.authReady) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] flex flex-col items-center justify-center p-6 text-[#525252] dark:text-[#D4D4D4]">
@@ -388,10 +412,8 @@ function FlowstateApp() {
         <AuthView
           initialMode={publicMode}
           onAuthSessionEstablished={data.syncBackendSession}
-          onSuccess={(type?: WorkspaceType) => {
-            if (type) {
-              data.startOnboarding(type);
-            }
+          onSuccess={() => {
+            data.skipOnboarding();
           }}
           onNavigatePublic={() => navigatePublicMode('landing')}
         />
@@ -402,7 +424,7 @@ function FlowstateApp() {
       return (
         <WaitlistPage
           onBackToHome={() => navigatePublicMode('landing')}
-          onSignIn={() => navigatePublicMode('login')}
+          onSignIn={() => navigatePortal('/signin')}
           onRegister={() => navigatePublicMode('register')}
         />
       );
@@ -411,7 +433,7 @@ function FlowstateApp() {
     return (
       <>
         <PublicWebsite
-          onSignIn={() => navigatePublicMode('login')}
+          onSignIn={() => navigatePortal('/signin')}
           onRegister={() => navigatePublicMode('register')}
           onOpenWaitlist={() => navigatePublicMode('waitlist')}
           onInstallPwa={() => setInstallModalOpen(true)}
@@ -430,10 +452,14 @@ function FlowstateApp() {
   if (viewPublicSite) {
     return (
       <div className="relative">
-        <div className="bg-blue-600 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between z-50 sticky top-0 shadow-sm">
-          <span>
+        <div
+          className={`bg-[#111111] text-white border-b border-white/10 px-4 py-2.5 text-xs font-medium flex items-center justify-between z-30 sticky top-0 ${
+            !previewWaitlist ? 'md:pl-[192px]' : ''
+          }`}
+        >
+          <span className="text-neutral-300">
             Viewing FLOWSTATE {previewWaitlist ? 'Waitlist' : 'Public Overview'} as{' '}
-            {data.profile?.displayName || 'User'}
+            <strong className="text-white">{data.profile?.displayName || 'User'}</strong>
           </span>
           <button
             type="button"
@@ -441,7 +467,7 @@ function FlowstateApp() {
               setPreviewWaitlist(false);
               setViewPublicSite(false);
             }}
-            className="px-3 py-1 rounded-lg bg-white text-blue-600 hover:bg-blue-50 font-bold cursor-pointer"
+            className="px-3.5 py-1.5 rounded-full bg-white text-black hover:bg-neutral-200 font-semibold cursor-pointer"
           >
             Return to Workspace Dashboard
           </button>
@@ -487,104 +513,6 @@ function FlowstateApp() {
         <span className="font-display font-medium text-sm">Loading your workspaces...</span>
       </div>
     );
-  }
-
-  // First-time Workspace Selection (when user has no workspaces yet)
-  if ((data.needsWorkspaceSetup || data.workspaces.length === 0) && !data.onboardingNeeded) {
-    return (
-      <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] text-[#111111] dark:text-[#F5F5F5] flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-3xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] rounded-2xl p-6 sm:p-10 space-y-8">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-mono uppercase tracking-wider text-[#737373] mb-1">
-                Workspace Setup
-              </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111111] dark:text-white">
-                Choose how you want to start
-              </h1>
-              <p className="text-sm text-[#737373] mt-1.5">
-                Start with a private Personal Workspace or set up a multi-department Organization Workspace. You can add more anytime.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <button
-              type="button"
-              onClick={() => data.startOnboarding('personal')}
-              className="group text-left p-6 rounded-xl border border-[#E5E5E5] dark:border-[#262626] bg-[#FAFAFA] dark:bg-[#161616] hover:border-[#111111] dark:hover:border-white transition-all cursor-pointer flex flex-col justify-between gap-6"
-            >
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-lg bg-[#111111] dark:bg-white text-white dark:text-[#111111] flex items-center justify-center">
-                  <Briefcase className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#111111] dark:text-white">
-                    Personal Workspace
-                  </h2>
-                  <p className="text-xs text-[#737373] mt-1 leading-relaxed">
-                    Private environment for individual productivity, voice-driven workflows, and personal knowledge base.
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111111] dark:text-white group-hover:translate-x-0.5 transition-transform">
-                <span>Set up Personal Workspace</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => data.startOnboarding('organization')}
-              className="group text-left p-6 rounded-xl border border-[#E5E5E5] dark:border-[#262626] bg-[#FAFAFA] dark:bg-[#161616] hover:border-[#111111] dark:hover:border-white transition-all cursor-pointer flex flex-col justify-between gap-6"
-            >
-              <div className="space-y-3">
-                <div className="w-10 h-10 rounded-lg bg-[#111111] dark:bg-white text-white dark:text-[#111111] flex items-center justify-center">
-                  <Building2 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-display text-base font-bold text-[#111111] dark:text-white">
-                    Organization Workspace
-                  </h2>
-                  <p className="text-xs text-[#737373] mt-1 leading-relaxed">
-                    Shared company workspace with custom organization logo, departments, role-based permissions, and team invitations.
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111111] dark:text-white group-hover:translate-x-0.5 transition-transform">
-                <span>Create Organization</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Multi-step Onboarding Flows
-  if (data.onboardingNeeded) {
-    if (data.onboardingType === 'personal') {
-      return (
-        <PersonalOnboardingView
-          uid={data.user.uid}
-          initialName={data.profile?.displayName || data.user.displayName || ''}
-          onComplete={(onboardingData) => void data.completePersonalOnboarding(onboardingData)}
-          onSkipToDashboard={data.skipOnboarding}
-        />
-      );
-    }
-
-    if (data.onboardingType === 'organization') {
-      return (
-        <OrganizationOnboardingView
-          uid={data.user.uid}
-          initialOwnerName={data.profile?.displayName || data.user.displayName || ''}
-          onComplete={(onboardingData) => void data.completeOrgOnboarding(onboardingData)}
-          onSkipToDashboard={data.skipOnboarding}
-        />
-      );
-    }
   }
 
   // Full Authenticated Dashboard Application
@@ -753,23 +681,22 @@ function FlowstateApp() {
             {activeSection === 'workflows' && (
               <WorkflowsView
                 workflows={data.workflows}
-                tasks={data.tasks}
-                auditLogs={data.auditLogs}
+                currentUserId={data.user.uid}
+                userRole={data.activeWorkspace?.role || 'Member'}
+                members={data.activeWorkspace?.members || []}
                 departments={data.activeWorkspace?.departments}
                 initialDepartmentFilter={departmentFilter}
                 searchQuery={searchQuery}
                 selectedWorkflow={selectedWorkflow}
                 onSelectWorkflow={setSelectedWorkflow}
                 onUpdateStatus={data.updateWorkflowStatus}
-                onExecuteWorkflow={data.executeWorkflow}
+                onUpdateFields={data.updateWorkflowFields}
+                onShareWorkflow={data.shareWorkflow}
+                onAddComment={data.addWorkflowComment}
+                onRecordView={data.recordWorkflowView}
+                onSubmitForApproval={data.submitWorkflowForApproval}
                 onDeleteWorkflow={data.deleteWorkflow}
-                onCreateFromTemplate={data.createWorkflowFromDraft}
                 onOpenNewWorkflow={() => {
-                  setNewWorkflowInitialTab('manual');
-                  setNewWorkflowModalOpen(true);
-                }}
-                onOpenAiGenerate={() => {
-                  setNewWorkflowInitialTab('ai');
                   setNewWorkflowModalOpen(true);
                 }}
               />
@@ -810,6 +737,7 @@ function FlowstateApp() {
               <AnalyticsView
                 workflows={data.workflows}
                 tasks={data.tasks}
+                approvals={data.approvals}
                 auditLogs={data.auditLogs}
               />
             )}
@@ -861,7 +789,12 @@ function FlowstateApp() {
         activeDomain={activeDomain}
         modelMode={modelMode}
         requireApproval={data.profile?.requireApprovalForExternal ?? true}
-        onCreateManual={data.createManualWorkflow}
+        onCreateManual={async (input) => {
+          const created = await data.createManualWorkflow(input);
+          setSelectedWorkflow(created);
+          setActiveSection('workflows');
+          return created;
+        }}
         onCommitGeneratedWorkflow={data.createWorkflowFromDraft}
         onSwitchToVoice={() => setActiveSection('overview')}
       />

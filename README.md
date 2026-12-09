@@ -189,3 +189,39 @@ FLOWSTATE is fully configured as a standalone Progressive Web App with dedicated
 - **Tenant Isolation:** Cross-tenant document queries are blocked at both the database layer and backend verification gates.
 - **Human-in-the-Loop Safeguards:** Any workflow step that mutates external systems, creates customer tickets, or processes invoices requires explicit reviewer sign-off.
 - **Immutable Receipts:** Every approved execution generates a cryptographically unique audit receipt logged to the workspace audit trail.
+
+---
+
+## 9. Automated Dashboard Metrics, Scheduler & Owner Insights
+
+### Metric Formulas (`server/dashboardService.ts`)
+| Metric | Formula |
+|---|---|
+| **Total Workflows** | `COUNT(workflows)` for `workspace_id` (`= Completed + Active + Awaiting Approval + Failed + Other`) |
+| **Active Workflows** | `COUNT(workflows WHERE status IN ('in_progress', 'approved'))` |
+| **Awaiting Approval Workflows** | `COUNT(workflows WHERE status = 'awaiting_approval')` |
+| **Completed Workflows** | `COUNT(workflows WHERE status = 'completed')` |
+| **Failed Workflows** | `COUNT(workflows WHERE status = 'failed')` |
+| **Completion Rate (%)** | `totalWorkflows > 0 ? ROUND((completedWorkflows / totalWorkflows) * 100, 2) : 0` |
+| **Pending Approvals** | `COUNT(approvals WHERE status = 'pending')` |
+| **Completed Tasks** | `COUNT(tasks WHERE status = 'completed')` out of `COUNT(tasks)` |
+| **7-Day Execution Series** | Daily buckets (`Successful`, `Human Review`, `Failed`) over the last 7 days from `audit_logs` |
+| **Period-over-Period Deltas** | Current 7-day window count minus previous 7-day window count (`[now - 14d, now - 7d)`) |
+
+### Scheduler, Caching & Owner Insights (`server/insightService.ts`)
+- **Summary Refresh:** Event-driven on every workflow, task, approval, or audit-log mutation plus scheduled background refresh (`DASHBOARD_REFRESH_INTERVAL_MS`, default `60000` ms).
+- **Caching:** `GET /api/dashboard` uses an in-memory TTL cache (`DASHBOARD_CACHE_TTL_MS`, default `15000` ms) invalidated immediately on mutations, and returns `lastUpdatedAt`.
+- **Transactional Validation:** Writes are validated before commit (`>= 0` counts, `totalWorkflows === sum(statuses)`, `completedTasks <= totalTasks`, non-stale timestamp). Failed refreshes retain the last known good snapshot and alert the workspace owner.
+- **Weekly Digest & Immediate Alerts:**
+  - Weekly digest runs on `INSIGHT_DIGEST_DAY` (default `1` = Monday) at `INSIGHT_DIGEST_HOUR` (default `8` = 08:00), or sends an onboarding nudge when `totalWorkflows === 0 && totalTasks === 0`.
+  - Immediate alerts trigger for any failed workflow, approvals waiting `> INSIGHT_APPROVAL_STALE_HOURS` (default `24`), or failure rate `> INSIGHT_FAILURE_RATE_THRESHOLD` (default `10%`).
+  - Deliveries go to `INSIGHT_SLACK_WEBHOOK_URL` / `INSIGHT_EMAIL_WEBHOOK_URL` (`INSIGHT_OWNER_EMAIL`) and are always logged in `audit_logs` and `notifications`.
+
+### Seed & Verification Commands
+```powershell
+# Populate realistic sample workflows, tasks, and 7-day audit logs
+npx tsx scripts/seed-dashboard.ts
+
+# Run automated dashboard & insight tests (empty data, validation rollback, idempotency, alerts)
+npx tsx test-dashboard.ts
+```

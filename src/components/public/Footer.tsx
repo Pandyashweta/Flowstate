@@ -206,108 +206,102 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <>
-      <footer className="bg-white text-black border-t border-neutral-200 px-6 sm:px-12 pt-16 pb-10">
+      <footer className="bg-black text-white border-t border-white/10 px-6 sm:px-12 pt-16 pb-10">
         <div className="max-w-[1280px] mx-auto">
-          {/* Main Arixo-Style Multi-Column Footer Grid (NO Pricing!) */}
-          <div className="pb-14 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-10 text-xs">
-            {/* Brand + Tagline + Direct Waitlist Capture */}
-            <div className="col-span-2 sm:col-span-3 lg:col-span-4 space-y-5">
-              <div className="space-y-3">
+          {/* Top Row: CTA Block + Cleanly Aligned 2-Column Links */}
+          <div className="pb-14 flex flex-col lg:flex-row lg:items-start justify-between gap-12">
+            <div className="space-y-4 max-w-md">
+              <h2 className="font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] leading-[1.12] text-white">
+                Your next workflow starts in a few minutes.
+              </h2>
+              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+                Organize workflows, tasks, documents, and approvals in one calm workspace.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => handleSectionLink('top')}
-                  className="font-display font-semibold text-[24px] tracking-[-0.06em] leading-none text-black inline-flex items-baseline cursor-pointer"
+                  onClick={onOpenWaitlist}
+                  className="px-5 py-2.5 rounded-full border border-white/25 hover:border-white text-white text-xs font-medium transition-colors cursor-pointer"
                 >
-                  <span>Flowstate</span>
-                  <span className="text-black font-bold">.</span>
+                  Join early access waitlist
                 </button>
-                <p className="text-sm text-neutral-600 leading-relaxed max-w-xs">
-                  Manage personal and professional tasks, structured workflows, knowledge base docs, and approvals in one workspace.
-                </p>
               </div>
             </div>
 
-            {/* Column 1: Navigation (Arixo links minus Pricing) */}
-            <div className="lg:col-span-2 space-y-3">
-              <div className="font-semibold text-black">Navigation</div>
-              <ul className="space-y-2.5 text-neutral-600">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleSectionLink('how-it-works')}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    How it works
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => handleSectionLink('features')}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    Features
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={onOpenWaitlist}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    Waitlist
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => (onOpenContact ? onOpenContact() : undefined)}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    Contact
-                  </button>
-                </li>
-              </ul>
-            </div>
+            <div className="flex flex-wrap gap-14 sm:gap-20 text-xs lg:pt-1">
+              <div className="space-y-3.5">
+                <div className="font-display text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                  Company
+                </div>
+                <ul className="space-y-2.5 text-neutral-200">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal('about')}
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      About FLOWSTATE
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => (onOpenContact ? onOpenContact() : undefined)}
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      Contact
+                    </button>
+                  </li>
+                </ul>
+              </div>
 
-            {/* Column 2: Product & Company */}
-            <div className="lg:col-span-2 space-y-3">
-              <div className="font-semibold text-black">Workspace</div>
-              <ul className="space-y-2.5 text-neutral-600">
-                <li>
-                  <button
-                    type="button"
-                    onClick={onRegister}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    Get started free
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={onSignIn}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    Sign in
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal('about')}
-                    className="hover:text-black transition-colors cursor-pointer"
-                  >
-                    About
-                  </button>
-                </li>
-              </ul>
+              <div className="space-y-3.5">
+                <div className="font-display text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+                  Workspace
+                </div>
+                <ul className="space-y-2.5 text-neutral-200">
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => handleSectionLink('how-it-works')}
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      How it works
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={onOpenWaitlist}
+                      className="hover:text-white transition-colors cursor-pointer"
+                    >
+                      Waitlist
+                    </button>
+                  </li>
+                </ul>
+              </div>
             </div>
           </div>
 
-          {/* Quiet Bottom Bar */}
-          <div className="pt-6 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-neutral-500">
-            <span>© 2026 FLOWSTATE. All rights reserved. By Pandya Shweta</span>
+          {/* Bottom Row: Brand Mark + Copyright on Same Line */}
+          <div className="pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => handleSectionLink('top')}
+              className="inline-flex items-center gap-3 cursor-pointer"
+            >
+              <img
+                src="/icons/favicon_io/apple-touch-icon.png"
+                alt="FLOWSTATE"
+                className="w-8 h-8 rounded-full object-cover border border-white/20"
+              />
+              <span className="font-display text-sm font-semibold tracking-[0.12em] uppercase text-white">
+                FLOWSTATE
+              </span>
+            </button>
+            <span className="text-[11px] text-neutral-400">
+              © 2026 FLOWSTATE. All rights reserved. By Pandya Shweta
+            </span>
           </div>
         </div>
       </footer>

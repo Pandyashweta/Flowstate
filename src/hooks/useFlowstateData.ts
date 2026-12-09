@@ -675,13 +675,100 @@ export function useFlowstateData() {
         workflowId: created.id,
         workflowTitle: created.title,
         eventType: 'workflow_created_manual',
-        summary: `Created manual workflow ${created.code} in ${input.category}.`,
+        summary: `Created workflow ${created.code} in ${input.category}.`,
         status: 'success',
         durationMs: 180,
       });
-      return created.id;
+      return created;
     },
     [user, activeWorkspace, appendAuditLog]
+  );
+
+  const updateWorkflowFields = useCallback(
+    async (workflowId: string, patch: Partial<Workflow>) => {
+      if (!user || !activeWorkspace) throw new Error('No active workspace selected.');
+      const updated = await apiPatchJson<Workflow>(
+        `/api/workspaces/${activeWorkspace.id}/workflows/${workflowId}`,
+        patch
+      );
+      setWorkflows((prev) =>
+        prev.map((w) => (w.id === workflowId ? { ...w, ...updated } : w))
+      );
+      return updated;
+    },
+    [user, activeWorkspace]
+  );
+
+  const shareWorkflow = useCallback(
+    async (
+      workflowId: string,
+      input: {
+        targetType: 'user' | 'department';
+        targetId: string;
+        targetLabel: string;
+        permission: 'view' | 'edit';
+      }
+    ) => {
+      if (!user || !activeWorkspace) throw new Error('No active workspace selected.');
+      const updated = await apiPostJson<Workflow>(
+        `/api/workspaces/${activeWorkspace.id}/workflows/${workflowId}/share`,
+        input
+      );
+      setWorkflows((prev) =>
+        prev.map((w) => (w.id === workflowId ? { ...w, ...updated } : w))
+      );
+      return updated;
+    },
+    [user, activeWorkspace]
+  );
+
+  const addWorkflowComment = useCallback(
+    async (workflowId: string, text: string) => {
+      if (!user || !activeWorkspace) throw new Error('No active workspace selected.');
+      const updated = await apiPostJson<Workflow>(
+        `/api/workspaces/${activeWorkspace.id}/workflows/${workflowId}/comments`,
+        { text }
+      );
+      setWorkflows((prev) =>
+        prev.map((w) => (w.id === workflowId ? { ...w, ...updated } : w))
+      );
+      return updated;
+    },
+    [user, activeWorkspace]
+  );
+
+  const recordWorkflowView = useCallback(
+    async (workflowId: string) => {
+      if (!user || !activeWorkspace) return;
+      try {
+        const updated = await apiPostJson<Workflow>(
+          `/api/workspaces/${activeWorkspace.id}/workflows/${workflowId}/view`,
+          {}
+        );
+        setWorkflows((prev) =>
+          prev.map((w) => (w.id === workflowId ? { ...w, ...updated } : w))
+        );
+      } catch {
+        // Non-blocking view receipt
+      }
+    },
+    [user, activeWorkspace]
+  );
+
+  const submitWorkflowForApproval = useCallback(
+    async (workflowId: string, reason?: string) => {
+      if (!user || !activeWorkspace) throw new Error('No active workspace selected.');
+      const res = await apiPostJson<{ workflow: Workflow; approval: ApprovalItem }>(
+        `/api/workspaces/${activeWorkspace.id}/workflows/${workflowId}/submit-approval`,
+        { reason }
+      );
+      setWorkflows((prev) =>
+        prev.map((w) => (w.id === workflowId ? { ...w, ...res.workflow } : w))
+      );
+      setApprovals((prev) => [res.approval, ...prev]);
+      return res;
+    },
+    [user, activeWorkspace]
   );
 
   // --- Update Workflow Status / Fields ---
@@ -1092,7 +1179,12 @@ export function useFlowstateData() {
     signOutUser,
     createWorkflowFromDraft,
     createManualWorkflow,
+    updateWorkflowFields,
     updateWorkflowStatus,
+    shareWorkflow,
+    addWorkflowComment,
+    recordWorkflowView,
+    submitWorkflowForApproval,
     deleteWorkflow,
     createTask,
     updateTaskStatus,

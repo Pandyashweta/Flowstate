@@ -346,7 +346,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const tabs = [
     { id: 'profile', label: isOrg ? 'Profile & Organization' : 'Profile & Workspace', icon: User },
     { id: 'security', label: 'Password & Security', icon: KeyRound },
-    { id: 'preferences', label: 'Preferences & Voice', icon: Monitor },
+    { id: 'preferences', label: 'Preferences', icon: Monitor },
     ...(isOrg ? [{ id: 'team', label: 'Members & Permissions', icon: Users }] : []),
     { id: 'audit', label: `Audit Logs (${auditLogs.length})`, icon: Shield },
   ] as const;
@@ -651,21 +651,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
-      {/* 3. Preferences & Voice */}
+      {/* 3. Preferences */}
       {tab === 'preferences' && (
         <form
           onSubmit={handleSavePreferences}
-          className="max-w-2xl rounded-2xl bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-6 space-y-5 text-xs"
+          className="max-w-2xl rounded-[15px] bg-white dark:bg-[#121212] border border-[#E5E5E5] dark:border-[#262626] p-6 sm:p-7 space-y-6 text-xs"
         >
-          <h3 className="font-display text-base font-bold text-[#111111] dark:text-white">
-            Appearance, Regional & Voice Preferences
-          </h3>
+          <div className="space-y-1">
+            <h3 className="font-display text-base font-bold text-[#111111] dark:text-white">
+              Appearance &amp; Preferences
+            </h3>
+            <p className="text-xs text-[#737373]">
+              Customize how FLOWSTATE looks, formats dates, and keeps you updated.
+            </p>
+          </div>
 
-          <div>
-            <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4] mb-2">
+          <div className="space-y-2.5">
+            <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4]">
               Theme
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               {[
                 { id: 'light', label: 'Light', icon: Sun },
                 { id: 'dark', label: 'Dark', icon: Moon },
@@ -678,10 +683,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => onChangeTheme?.(t.id as 'light' | 'dark' | 'system')}
-                    className={`p-3 rounded-xl border flex items-center justify-center gap-2 font-semibold cursor-pointer ${
+                    className={`p-3 rounded-xl border flex items-center justify-center gap-2 font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                        : 'border-[#E5E5E5] dark:border-[#262626] text-[#525252] dark:text-[#737373]'
+                        ? 'border-[#111111] dark:border-white bg-[#111111] dark:bg-white text-white dark:text-[#111111] shadow-xs'
+                        : 'border-[#E5E5E5] dark:border-[#262626] text-[#525252] dark:text-[#A3A3A3] hover:bg-[#FAFAFA] dark:hover:bg-[#1A1A1A] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -692,47 +697,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4] mb-1">
-                Voice Language
-              </label>
-              <select
-                value={voiceLang}
-                onChange={(e) => setVoiceLang(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
-              >
-                {SUPPORTED_VOICE_LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4] mb-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4]">
                 Timezone
               </label>
               <select
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616] text-[#111111] dark:text-white"
               >
-                <option value="UTC">UTC</option>
-                <option value="America/New_York">America/New_York</option>
-                <option value="America/Los_Angeles">America/Los_Angeles</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="Asia/Kolkata">Asia/Kolkata</option>
+                <option value="UTC">UTC (Coordinated Universal Time)</option>
+                <option value="America/New_York">Eastern Time (US &amp; Canada)</option>
+                <option value="America/Los_Angeles">Pacific Time (US &amp; Canada)</option>
+                <option value="Europe/London">London (GMT / BST)</option>
+                <option value="Asia/Kolkata">India Standard Time (IST)</option>
               </select>
             </div>
-            <div>
-              <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4] mb-1">
+            <div className="space-y-1.5">
+              <label className="block font-semibold text-[#404040] dark:text-[#D4D4D4]">
                 Date Format
               </label>
               <select
                 value={dateFormat}
                 onChange={(e) => setDateFormat(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5E5E5] dark:border-[#333333] bg-white dark:bg-[#161616] text-[#111111] dark:text-white"
               >
                 <option value="MMM d, yyyy">Nov 26, 2026</option>
                 <option value="yyyy-MM-dd">2026-11-26</option>
@@ -741,51 +730,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2.5 pt-2">
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoSpeak}
-                onChange={(e) => setAutoSpeak(e.target.checked)}
-                className="rounded text-blue-600"
-              />
-              <span>Speak AI responses automatically when using voice</span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requireApproval}
-                onChange={(e) => setRequireApproval(e.target.checked)}
-                className="rounded text-blue-600"
-              />
-              <span>Require human approval before external workflow actions</span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={notifyApprovals}
-                onChange={(e) => setNotifyApprovals(e.target.checked)}
-                className="rounded text-blue-600"
-              />
-              <span>Notify me when approval requests arrive</span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={notifyFailures}
-                onChange={(e) => setNotifyFailures(e.target.checked)}
-                className="rounded text-blue-600"
-              />
-              <span>Notify me if a workflow execution fails</span>
-            </label>
+          <div className="rounded-xl border border-[#E5E5E5] dark:border-[#262626] divide-y divide-[#E5E5E5] dark:divide-[#262626]">
+            {[
+              {
+                title: 'Human approval for external actions',
+                desc: 'Pause sensitive workflow steps in the Approvals Queue before they run.',
+                checked: requireApproval,
+                onChange: () => setRequireApproval((v) => !v),
+              },
+              {
+                title: 'Approval request notifications',
+                desc: 'Get notified when a workflow step is waiting for your review.',
+                checked: notifyApprovals,
+                onChange: () => setNotifyApprovals((v) => !v),
+              },
+              {
+                title: 'Workflow failure alerts',
+                desc: 'Receive an alert if a scheduled or active workflow run fails.',
+                checked: notifyFailures,
+                onChange: () => setNotifyFailures((v) => !v),
+              },
+            ].map((item) => (
+              <div
+                key={item.title}
+                onClick={item.onChange}
+                className="px-4 py-3.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-[#FAFAFA] dark:hover:bg-[#161616] transition-colors first:rounded-t-xl last:rounded-b-xl"
+              >
+                <div className="space-y-0.5">
+                  <div className="font-medium text-[#111111] dark:text-white">{item.title}</div>
+                  <div className="text-[11px] text-[#737373]">{item.desc}</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={item.checked}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    item.onChange();
+                  }}
+                  className={`relative w-9 h-5 rounded-full transition-colors shrink-0 cursor-pointer ${
+                    item.checked ? 'bg-[#111111] dark:bg-white' : 'bg-[#D4D4D4] dark:bg-[#333333]'
+                  }`}
+                >
+                  <span
+                    className={`block w-3.5 h-3.5 rounded-full transition-transform ${
+                      item.checked
+                        ? 'translate-x-4.5 bg-white dark:bg-[#111111]'
+                        : 'translate-x-1 bg-white dark:bg-[#A3A3A3]'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
           </div>
 
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-xl bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] font-semibold cursor-pointer"
-          >
-            Save Preferences
-          </button>
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-[#111111] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E5E5E5] text-white dark:text-[#111111] font-semibold transition-colors cursor-pointer"
+            >
+              Save preferences
+            </button>
+          </div>
         </form>
       )}
 
