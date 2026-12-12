@@ -9,23 +9,11 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  BarChart3,
   BookOpen,
-  Check,
-  CheckCircle2,
-  CheckSquare,
-  ChevronDown,
   Download,
-  Folder,
   GitBranch,
   Home,
   Menu,
-  Mic,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -36,10 +24,8 @@ import { Footer } from './Footer';
 import {
   ARIXO_EASE,
   ARIXO_SNAPPY_SPRING,
-  CompactAudioVisualizer,
   MaskedHeadlineLine,
   ScrollReveal,
-  ScrollTiltFrame,
 } from './MotionPrimitives';
 
 interface PublicWebsiteProps {
@@ -55,144 +41,6 @@ type PublicSubPage =
   | { view: 'blog' }
   | { view: 'blog-post'; slug: string }
   | { view: 'contact' };
-
-type SidebarFilter = 'All' | 'Engineering' | 'Security' | 'Approvals';
-
-interface MockWorkflowItem {
-  id: string;
-  title: string;
-  meta: string;
-  statusLabel: string;
-  isLive?: boolean;
-  needsApproval?: boolean;
-  department: string;
-  citedDoc: string;
-  transcript: { time: string; line: string }[];
-  actions: { id: string; text: string }[];
-  checks: { label: string; value: string; percent: number }[];
-}
-
-const HERO_WORKFLOWS: MockWorkflowItem[] = [
-  {
-    id: 'wf-1',
-    title: 'Q4 Security Access Audit',
-    meta: 'Today · 9:00 AM · 5 participants',
-    statusLabel: 'Live',
-    isLive: true,
-    needsApproval: true,
-    department: 'Security',
-    citedDoc: 'Security_Runbook_2026.pdf',
-    transcript: [
-      { time: '0:04', line: 'Okay so the main thing we need to execute today is the Q4 access log audit...' },
-      { time: '0:18', line: 'Cross-check contractor credentials against Section 3 of the Security Runbook.' },
-      { time: '0:31', line: 'Assign remediation tasks to Engineering and pause key revocations for Owner review.' },
-      { time: '0:44', line: 'That works - lock that workflow and export the CSV audit receipt once approved.' },
-    ],
-    actions: [
-      { id: 'a1', text: 'Audit stale IAM tokens against Security_Runbook_2026.pdf' },
-      { id: 'a2', text: 'Assign Engineering remediation owner with SLA' },
-      { id: 'a3', text: 'Route production revocation to Owner Approvals Queue' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Cited', percent: 96 },
-      { label: 'Approval gate', value: 'Owner', percent: 90 },
-      { label: 'Audit export', value: 'CSV / JSON', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-2',
-    title: 'Weekly Standup - Engineering',
-    meta: 'Tomorrow · 10:00 AM · Engineering',
-    statusLabel: 'Scheduled',
-    needsApproval: true,
-    department: 'Engineering',
-    citedDoc: 'Release_Checklist_2026.docx',
-    transcript: [
-      { time: '0:03', line: 'Prepare the Friday deployment workflow and verify rollback owners.' },
-      { time: '0:16', line: 'Pull the release freeze criteria from Release_Checklist_2026.docx.' },
-      { time: '0:29', line: 'Hold production cutover until Admin approves the staging telemetry check.' },
-    ],
-    actions: [
-      { id: 'b1', text: 'Verify staging health metrics prior to release freeze' },
-      { id: 'b2', text: 'Assign on-call rollback lead in Engineering' },
-      { id: 'b3', text: 'Queue production sign-off for Workspace Admin' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Cited', percent: 92 },
-      { label: 'Approval gate', value: 'Admin', percent: 88 },
-      { label: 'Audit export', value: 'Ready', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-3',
-    title: 'Vendor Onboarding - Legal Gate',
-    meta: 'Yesterday · 2:30 PM · 62 min · 4 participants',
-    statusLabel: 'Done',
-    needsApproval: true,
-    department: 'Security',
-    citedDoc: 'Vendor_Procurement_SOP.pdf',
-    transcript: [
-      { time: '0:05', line: 'Start vendor onboarding for Meridian Infrastructure ahead of Monday.' },
-      { time: '0:19', line: 'Verify SOC2 Type II report and DPA terms from our procurement guide.' },
-      { time: '0:33', line: 'Route final contract sign-off to Legal and notify Finance when approved.' },
-    ],
-    actions: [
-      { id: 'c1', text: 'Check DPA clauses against Vendor_Procurement_SOP.pdf' },
-      { id: 'c2', text: 'Route MSA authorization to Legal Approvals Queue' },
-      { id: 'c3', text: 'Trigger Finance vendor portal setup after approval' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: '2 citations', percent: 100 },
-      { label: 'Approval gate', value: 'Approved', percent: 100 },
-      { label: 'Audit export', value: 'Archived', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-4',
-    title: 'P1 Incident Escalation Runbook',
-    meta: 'Mar 20 · 11:00 AM · 34 min · 7 participants',
-    statusLabel: 'Done',
-    department: 'Engineering',
-    citedDoc: 'Incident_Response_Playbook.pdf',
-    transcript: [
-      { time: '0:04', line: 'Escalate the EU webhook latency spike to P1 immediately.' },
-      { time: '0:17', line: 'Follow Section 4 of Incident_Response_Playbook.pdf and page on-call.' },
-      { time: '0:31', line: 'Draft customer status note for Manager approval and archive JSON log.' },
-    ],
-    actions: [
-      { id: 'd1', text: 'Page IT Operations on-call lead with latency trace' },
-      { id: 'd2', text: 'Publish customer status update after Manager sign-off' },
-      { id: 'd3', text: 'Export incident receipt to JSON audit trail' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Section 4', percent: 100 },
-      { label: 'Approval gate', value: 'Approved', percent: 100 },
-      { label: 'Audit export', value: 'Exported', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-5',
-    title: 'Quarterly SOC2 Evidence Export',
-    meta: 'Mar 19 · 3:00 PM · 28 min · 2 participants',
-    statusLabel: 'Done',
-    department: 'Security',
-    citedDoc: 'Audit_Checklist_Q4.txt',
-    transcript: [
-      { time: '0:04', line: 'Compile Q4 workflow approvals and role changes for our auditor.' },
-      { time: '0:19', line: 'Keep Personal workspace logs isolated and export Organization records only.' },
-    ],
-    actions: [
-      { id: 'e1', text: 'Scope export strictly to Organization workspace ID' },
-      { id: 'e2', text: 'Verify Owner and Admin approval signatures' },
-      { id: 'e3', text: 'Download CSV, JSON, and TXT compliance bundle' },
-    ],
-    checks: [
-      { label: 'Tenant isolation', value: 'Strict', percent: 100 },
-      { label: 'Approval gate', value: 'Verified', percent: 100 },
-      { label: 'Audit export', value: '3 formats', percent: 100 },
-    ],
-  },
-];
 
 interface TestimonialStory {
   id: string;
@@ -319,8 +167,8 @@ const FAQ_ITEMS = [
     a: 'No - sensitive steps automatically pause inside the Approvals Queue so Owners, Admins, or Managers can review the full prompt, steps, and cited runbook before clicking Approve or Reject.',
   },
   {
-    q: 'How does the AI Command Center work?',
-    a: 'Powered by our Python AI backend, the Command Center turns natural-language or voice directives into structured workflows, tasks, and operational insights - using Gemini when configured or the built-in Python engine out of the box.',
+    q: 'How do Team and Admin dashboards work together?',
+    a: 'Team members organize their daily work, build workflows with step owners, and submit requests of any type. Admins review, bulk-decide, monitor workload, and audit every decision from one shared database.',
   },
   {
     q: 'Do new workspaces come filled with fake demo data, and can I export audit logs?',
@@ -361,12 +209,6 @@ function parseInitialSubPage(): PublicSubPage {
   return { view: 'home' };
 }
 
-function formatLiveElapsed(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
 export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   onSignIn,
   onRegister,
@@ -377,27 +219,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navScrolled, setNavScrolled] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
-
-  // Hero 3-Pane Interactive Workspace state
-  const [sidebarFilter, setSidebarFilter] = useState<SidebarFilter>('All');
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(HERO_WORKFLOWS[0].id);
-  const [heroSearch, setHeroSearch] = useState('');
-  const [liveSeconds, setLiveSeconds] = useState(47 * 60 + 12);
-  const [liveTranscriptHighlight, setLiveTranscriptHighlight] = useState(3);
-  const [completedActionIds, setCompletedActionIds] = useState<Record<string, boolean>>({
-    a1: true,
-    a2: true,
-    b1: true,
-    c1: true,
-    c2: true,
-    c3: true,
-    d1: true,
-    d2: true,
-    d3: true,
-    e1: true,
-    e2: true,
-    e3: true,
-  });
 
   // Testimonials video story modal + view more toggle
   const [activeStoryModal, setActiveStoryModal] = useState<TestimonialStory | null>(null);
@@ -414,21 +235,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   useMotionValueEvent(scrollY, 'change', (latest) => {
     setNavScrolled(latest > 24);
   });
-
-  // Live ticking timer + active transcript shimmer in hero mockup
-  useEffect(() => {
-    if (subPage.view !== 'home') return;
-    const secTimer = window.setInterval(() => {
-      setLiveSeconds((s) => s + 1);
-    }, 1000);
-    const lineTimer = window.setInterval(() => {
-      setLiveTranscriptHighlight((prev) => (prev + 1) % 4);
-    }, 3200);
-    return () => {
-      window.clearInterval(secTimer);
-      window.clearInterval(lineTimer);
-    };
-  }, [subPage.view]);
 
   const navigateSubPage = useCallback((next: PublicSubPage, pushHistory = true) => {
     setSubPage(next);
@@ -488,27 +294,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     },
     [subPage.view, navigateSubPage]
   );
-
-  const filteredHeroWorkflows = HERO_WORKFLOWS.filter((wf) => {
-    const matchesSidebar =
-      sidebarFilter === 'All'
-        ? true
-        : sidebarFilter === 'Approvals'
-        ? Boolean(wf.needsApproval)
-        : wf.department === sidebarFilter;
-    const q = heroSearch.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      wf.title.toLowerCase().includes(q) ||
-      wf.department.toLowerCase().includes(q) ||
-      wf.citedDoc.toLowerCase().includes(q);
-    return matchesSidebar && matchesQuery;
-  });
-
-  const activeWorkflow =
-    filteredHeroWorkflows.find((w) => w.id === selectedWorkflowId) ||
-    filteredHeroWorkflows[0] ||
-    HERO_WORKFLOWS[0];
 
   const filteredHomeBlogs =
     homeBlogCategory === 'All'
@@ -769,311 +554,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     )}
                   </motion.div>
                 </div>
-
-                {/* FLOWSTATE MAIN DASHBOARD INTERACTIVE SHOWCASE */}
-                <ScrollTiltFrame className="w-full mt-4">
-                  <div className="w-full rounded-2xl border border-black/[0.09] bg-white shadow-[0_10px_30px_rgba(0,0,0,0.045),0_28px_84px_rgba(0,0,0,0.08)] overflow-hidden">
-                    {/* Browser Header Bar */}
-                    <div className="h-10 px-4 border-b border-[#E5E5E5] bg-[#FAFAFA] flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-black" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-neutral-300" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-neutral-300" />
-                      </div>
-                      <div className="px-4 py-1 rounded-md bg-white border border-[#E5E5E5] text-[11px] font-mono text-neutral-500">
-                        app.flowstate.ai / overview
-                      </div>
-                      <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-neutral-500 tabular-nums">
-                        <CompactAudioVisualizer bars={4} height={10} active />
-                        <span>{formatLiveElapsed(liveSeconds)}</span>
-                      </div>
-                    </div>
-
-                    {/* Real Flowstate App Shell: Sidebar + TopBar + DashboardView */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[540px] text-left">
-                      {/* Left Software Sidebar */}
-                      <aside className="hidden lg:flex lg:col-span-3 border-r border-[#E5E5E5] bg-[#FAFAFA] flex-col justify-between select-none">
-                        <div>
-                          {/* Workspace Header */}
-                          <div className="h-11 px-3 flex items-center justify-between border-b border-[#E5E5E5]">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <img
-                                src="/icons/favicon_io/apple-touch-icon.png"
-                                alt="FLOWSTATE"
-                                className="w-6 h-6 rounded-md object-cover shrink-0"
-                              />
-                              <span className="font-display font-semibold text-xs text-[#111111] truncate">
-                                Acme Operations
-                              </span>
-                            </div>
-                            <ChevronDown className="w-3.5 h-3.5 text-[#737373] shrink-0" />
-                          </div>
-
-                          {/* + New workflow */}
-                          <div className="p-2.5">
-                            <button
-                              type="button"
-                              onClick={onRegister}
-                              className="w-full flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white hover:bg-[#F5F5F5] text-[#111111] text-[11px] font-medium px-2.5 py-1.5 transition-colors cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5 text-[#525252]" />
-                              <span>New workflow</span>
-                            </button>
-                          </div>
-
-                          {/* Main Nav */}
-                          <nav className="px-2 space-y-0.5">
-                            {[
-                              { id: 'All', label: 'Home', icon: Home, active: sidebarFilter === 'All' },
-                              { id: 'Security', label: 'Workflows', icon: GitBranch, active: sidebarFilter === 'Security' },
-                              { id: 'Engineering', label: 'Tasks', icon: CheckSquare, active: sidebarFilter === 'Engineering' },
-                              { id: 'KB', label: 'Knowledge Base', icon: BookOpen, active: false },
-                              { id: 'Approvals', label: 'Approvals', icon: ShieldCheck, badge: 3, active: sidebarFilter === 'Approvals' },
-                              { id: 'Analytics', label: 'Analytics', icon: BarChart3, active: false },
-                            ].map((item) => {
-                              const NavIcon = item.icon;
-                              return (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => {
-                                    if (item.id === 'All' || item.id === 'Security' || item.id === 'Engineering' || item.id === 'Approvals') {
-                                      setSidebarFilter(item.id);
-                                    }
-                                  }}
-                                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer ${
-                                    item.active
-                                      ? 'bg-[#ECECEC] text-[#111111] font-semibold'
-                                      : 'text-[#525252] hover:bg-[#F2F2F2] font-medium'
-                                  }`}
-                                >
-                                  <NavIcon className={`w-3.5 h-3.5 shrink-0 ${item.active ? 'text-[#111111]' : 'text-[#737373]'}`} />
-                                  <span className="truncate flex-1 text-left">{item.label}</span>
-                                  {item.badge !== undefined && (
-                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-[#111111] text-white tabular-nums font-semibold leading-none">
-                                      {item.badge}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </nav>
-
-                          {/* Departments */}
-                          <div className="px-2 mt-4">
-                            <div className="px-2 mb-1 text-[10px] font-semibold text-[#A3A3A3] uppercase tracking-wider">
-                              Departments
-                            </div>
-                            <div className="space-y-0.5">
-                              {['Customer Support', 'IT Operations', 'Billing & Finance'].map((dept) => (
-                                <div
-                                  key={dept}
-                                  className="flex items-center gap-2 px-2.5 py-1 rounded-md text-[11px] text-[#525252]"
-                                >
-                                  <Folder className="w-3.5 h-3.5 text-[#737373] shrink-0" />
-                                  <span className="truncate">{dept}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Bottom Settings + Role Pill */}
-                        <div>
-                          <div className="border-t border-[#E5E5E5] px-2 py-1.5">
-                            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-[#525252] font-medium">
-                              <Settings className="w-3.5 h-3.5 text-[#737373]" />
-                              <span>Settings</span>
-                            </div>
-                          </div>
-                          <div className="px-3 pb-2.5 pt-1.5 border-t border-[#E5E5E5] flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2F2F2] text-[10px] font-medium text-[#525252]">
-                              <span>Business</span>
-                              <span className="text-[#A3A3A3]">· Owner</span>
-                            </span>
-                          </div>
-                        </div>
-                      </aside>
-
-                      {/* Right Software Main Content (TopBar + DashboardView) */}
-                      <div className="lg:col-span-9 bg-[#FAFAFA] flex flex-col">
-                        {/* Software TopBar */}
-                        <div className="h-11 px-4 border-b border-[#E5E5E5] bg-white flex items-center justify-between gap-3">
-                          <span className="font-display font-semibold text-xs text-[#111111]">
-                            Home
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] text-[11px] text-[#737373] w-44">
-                              <Search className="w-3 h-3 shrink-0" />
-                              <input
-                                type="text"
-                                value={heroSearch}
-                                onChange={(e) => setHeroSearch(e.target.value)}
-                                aria-label="Search demo workflows"
-                                placeholder="Search workflows..."
-                                className="bg-transparent text-[11px] text-[#111111] placeholder:text-[#737373] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="w-6 h-6 rounded-full bg-[#111111] text-white text-[10px] font-bold flex items-center justify-center">
-                              AO
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Dashboard Body */}
-                        <div className="p-4 sm:p-5 space-y-4 flex-1">
-                          {/* Workspace Header */}
-                          <div className="rounded-xl border border-[#E5E5E5] bg-white p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                            <div>
-                              <h3 className="font-display text-sm sm:text-base font-bold text-[#111111]">
-                                Welcome back, Alex
-                              </h3>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={onRegister}
-                                className="px-3 py-1.5 rounded-lg bg-[#111111] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>New Workflow</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* 4 KPI Metric Cards */}
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            {[
-                              { label: 'Active Workflows', value: '5', note: '3 running now' },
-                              { label: 'Open Tasks', value: '12', note: '4 due today' },
-                              { label: 'Pending Approvals', value: '3', note: 'Owner gate' },
-                              { label: 'Success Rate', value: '96%', note: 'Last 30 days' },
-                            ].map((kpi) => (
-                              <div
-                                key={kpi.label}
-                                className="rounded-xl border border-[#E5E5E5] bg-white p-3"
-                              >
-                                <div className="text-[10px] text-[#737373] font-medium">
-                                  {kpi.label}
-                                </div>
-                                <div className="font-display text-lg font-bold text-[#111111] tabular-nums mt-0.5">
-                                  {kpi.value}
-                                </div>
-                                <div className="text-[10px] text-[#737373] font-mono mt-0.5">
-                                  {kpi.note}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Workflows & Approvals Split */}
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                            {/* Active Workflows List */}
-                            <div className="md:col-span-7 rounded-xl border border-[#E5E5E5] bg-white p-3.5 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="font-display text-xs font-semibold text-[#111111]">
-                                  Recent Workflows
-                                </span>
-                                <span className="text-[10px] font-mono text-[#737373]">
-                                  {filteredHeroWorkflows.length} shown
-                                </span>
-                              </div>
-                              <div className="space-y-1">
-                                {filteredHeroWorkflows.slice(0, 4).map((wf) => {
-                                  const selected = wf.id === activeWorkflow.id;
-                                  return (
-                                    <button
-                                      key={wf.id}
-                                      type="button"
-                                      onClick={() => setSelectedWorkflowId(wf.id)}
-                                      className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                        selected
-                                          ? 'bg-[#F4F4F4] border border-black/[0.08]'
-                                          : 'hover:bg-[#FAFAFA]'
-                                      }`}
-                                    >
-                                      <div className="min-w-0">
-                                        <div className="text-[11px] font-semibold text-[#111111] truncate">
-                                          {wf.title}
-                                        </div>
-                                        <div className="text-[10px] text-[#737373] truncate">
-                                          {wf.department} · {wf.citedDoc}
-                                        </div>
-                                      </div>
-                                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F2F2F2] text-[#111111] shrink-0">
-                                        {wf.statusLabel}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Action Items / Approvals */}
-                            <div className="md:col-span-5 rounded-xl border border-[#E5E5E5] bg-white p-3.5 flex flex-col justify-between gap-2.5">
-                              <div>
-                                <div className="flex items-center justify-between mb-2">
-                                  <span className="font-display text-xs font-semibold text-[#111111]">
-                                    Action Items &amp; Approvals
-                                  </span>
-                                  <span className="text-[10px] font-mono text-[#737373]">
-                                    {activeWorkflow.department}
-                                  </span>
-                                </div>
-                                <div className="space-y-1">
-                                  {activeWorkflow.actions.map((act) => {
-                                    const checked = Boolean(completedActionIds[act.id]);
-                                    return (
-                                      <button
-                                        key={act.id}
-                                        type="button"
-                                        onClick={() =>
-                                          setCompletedActionIds((prev) => ({
-                                            ...prev,
-                                            [act.id]: !prev[act.id],
-                                          }))
-                                        }
-                                        className="w-full text-left flex items-center gap-2 py-1 px-1 rounded hover:bg-[#FAFAFA] cursor-pointer"
-                                      >
-                                        <span
-                                          className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
-                                            checked ? 'bg-black border-black text-white' : 'bg-white border-neutral-300'
-                                          }`}
-                                        >
-                                          {checked && <Check className="w-2.5 h-2.5" />}
-                                        </span>
-                                        <span
-                                          className={`text-[11px] truncate ${
-                                            checked ? 'text-neutral-400 line-through' : 'text-[#111111]'
-                                          }`}
-                                        >
-                                          {act.text}
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div className="pt-2 border-t border-[#E5E5E5] flex items-center justify-between text-[10px]">
-                                <span className="text-[#737373] font-mono">
-                                  Tasks · Workflows · Audit
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={onRegister}
-                                  className="font-semibold text-[#111111] hover:underline cursor-pointer"
-                                >
-                                  Open workspace →
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </ScrollTiltFrame>
               </div>
             </section>
 

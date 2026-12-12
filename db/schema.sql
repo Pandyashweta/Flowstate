@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   owner_id VARCHAR(128) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   organization_id VARCHAR(128) REFERENCES organizations(id) ON DELETE CASCADE,
   onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  team_permissions_json JSONB NOT NULL DEFAULT '{"canCreateWorkflows":true,"canCreateTasks":true,"canUploadKnowledge":true,"canSubmitWorkflowRequests":true,"canSubmitExpenseRequests":true,"canSubmitPurchaseRequests":true,"canSubmitTimeOffRequests":true,"canSubmitAccessRequests":true,"canSubmitDocumentSignoffRequests":true,"canSubmitOtherRequests":true}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -234,12 +235,21 @@ CREATE TABLE IF NOT EXISTS documents (
 
 CREATE INDEX IF NOT EXISTS idx_documents_ws ON documents(workspace_id);
 
--- 14. Approvals (Tenant-isolated)
+-- 14. Approvals / Requests (Tenant-isolated)
 CREATE TABLE IF NOT EXISTS approvals (
   id VARCHAR(128) PRIMARY KEY,
   workspace_id VARCHAR(128) NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   workflow_id VARCHAR(128) REFERENCES workflows(id) ON DELETE CASCADE,
   workflow_title VARCHAR(200) NOT NULL,
+  request_type VARCHAR(40) NOT NULL DEFAULT 'workflow',
+  custom_type_title VARCHAR(120),
+  title VARCHAR(200),
+  details TEXT,
+  department VARCHAR(80) NOT NULL DEFAULT 'Operations',
+  urgency VARCHAR(20) NOT NULL DEFAULT 'medium',
+  due_date VARCHAR(40),
+  attachment_name VARCHAR(255),
+  attachment_data TEXT,
   action_type VARCHAR(120) NOT NULL,
   integration_target VARCHAR(120) NOT NULL,
   is_simulated BOOLEAN NOT NULL DEFAULT TRUE,
@@ -247,9 +257,16 @@ CREATE TABLE IF NOT EXISTS approvals (
   reason TEXT NOT NULL,
   proposed_payload TEXT NOT NULL,
   requested_by VARCHAR(120) NOT NULL,
-  status VARCHAR(32) NOT NULL DEFAULT 'pending',
+  requested_by_user_id VARCHAR(128),
+  reviewer_id VARCHAR(128),
+  status VARCHAR(32) NOT NULL DEFAULT 'submitted',
   reviewer_note TEXT,
   reviewed_by VARCHAR(120),
+  reviewed_by_user_id VARCHAR(128),
+  decided_at TIMESTAMPTZ,
+  history_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  comments_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  stale_notified BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

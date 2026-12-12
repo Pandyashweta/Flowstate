@@ -70,7 +70,7 @@ export const ROLE_MATRIX: Record<RoleId, RolePermissions> = {
     'settings.manage': true,
     'integration.manage': true,
     'audit.read': true,
-    'approval.review': true,
+    'approval.review': false,
     'workspace.delete': false,
     'workspace.transfer': false,
   },
@@ -92,7 +92,7 @@ export const ROLE_MATRIX: Record<RoleId, RolePermissions> = {
     'settings.manage': false,
     'integration.manage': false,
     'audit.read': true,
-    'approval.review': true,
+    'approval.review': false,
     'workspace.delete': false,
     'workspace.transfer': false,
   },
@@ -204,6 +204,32 @@ export interface DbOrganization {
   updatedAtMs: number;
 }
 
+export interface DbTeamPermissions {
+  canCreateWorkflows: boolean;
+  canCreateTasks: boolean;
+  canUploadKnowledge: boolean;
+  canSubmitWorkflowRequests: boolean;
+  canSubmitExpenseRequests: boolean;
+  canSubmitPurchaseRequests: boolean;
+  canSubmitTimeOffRequests: boolean;
+  canSubmitAccessRequests: boolean;
+  canSubmitDocumentSignoffRequests: boolean;
+  canSubmitOtherRequests: boolean;
+}
+
+export const DEFAULT_TEAM_PERMISSIONS: DbTeamPermissions = {
+  canCreateWorkflows: true,
+  canCreateTasks: true,
+  canUploadKnowledge: true,
+  canSubmitWorkflowRequests: true,
+  canSubmitExpenseRequests: true,
+  canSubmitPurchaseRequests: true,
+  canSubmitTimeOffRequests: true,
+  canSubmitAccessRequests: true,
+  canSubmitDocumentSignoffRequests: true,
+  canSubmitOtherRequests: true,
+};
+
 export interface DbWorkspace {
   id: string;
   name: string;
@@ -211,6 +237,7 @@ export interface DbWorkspace {
   ownerId: string;
   organizationId: string | null;
   onboardingCompleted: boolean;
+  teamPermissions?: DbTeamPermissions;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -373,11 +400,47 @@ export interface DbDocument {
   updatedAtMs: number;
 }
 
+export type DbRequestType =
+  | 'workflow'
+  | 'expense'
+  | 'purchase'
+  | 'time_off'
+  | 'access'
+  | 'document_signoff'
+  | 'other';
+
+export interface DbRequestHistoryEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  note?: string;
+  createdAtMs: number;
+}
+
+export interface DbRequestComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: 'Admin' | 'Team';
+  text: string;
+  createdAtMs: number;
+}
+
 export interface DbApproval {
   id: string;
   workspaceId: string;
   workflowId: string;
   workflowTitle: string;
+  type?: DbRequestType;
+  customTypeTitle?: string;
+  title?: string;
+  details?: string;
+  department?: string;
+  urgency?: 'low' | 'medium' | 'high' | 'critical';
+  dueDate?: string;
+  attachmentName?: string;
+  attachmentData?: string;
   actionType: string;
   integrationTarget: string;
   isSimulated: boolean;
@@ -387,9 +450,14 @@ export interface DbApproval {
   requestedBy: string;
   requestedByUserId?: string;
   reviewerId?: string;
-  status: 'pending' | 'approved' | 'rejected' | 'changes_requested';
+  status: 'pending' | 'submitted' | 'in_review' | 'approved' | 'rejected' | 'changes_requested';
   reviewerNote?: string;
   reviewedBy?: string;
+  reviewedByUserId?: string;
+  decidedAtMs?: number;
+  history?: DbRequestHistoryEntry[];
+  comments?: DbRequestComment[];
+  staleNotified?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -629,9 +697,24 @@ class FlowstateDatabase {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
+    const payload = JSON.stringify(this.store, null, 2);
     const tmp = `${DB_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.store, null, 2), 'utf-8');
-    fs.renameSync(tmp, DB_FILE);
+    try {
+      fs.writeFileSync(tmp, payload, 'utf-8');
+      fs.renameSync(tmp, DB_FILE);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'EPERM' || code === 'EBUSY' || code === 'EXDEV') {
+        fs.writeFileSync(DB_FILE, payload, 'utf-8');
+        try {
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch {
+          // Ignore cleanup error
+        }
+      } else {
+        throw err;
+      }
+    }
   }
 
   // --- User & Auth Operations ---
@@ -793,6 +876,15 @@ class FlowstateDatabase {
       if (patch[key] !== undefined) {
         (profile as unknown as Record<string, unknown>)[key] = patch[key];
       }
+    }
+    if (patch.displayName && patch.displayName.trim()) {
+      const cleanName = patch.displayName.trim();
+      this.store.workspaceMembers.forEach((m) => {
+        if (m.userId === userId) {
+          m.name = cleanName;
+          m.updatedAtMs = Date.now();
+        }
+      });
     }
     profile.updatedAtMs = Date.now();
     this.persist();
@@ -1366,23 +1458,80 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     return { invitation: inv, member };
   }
 
-  updateMemberRole(workspaceId: string, memberId: string, newRole: RoleId): DbWorkspaceMember {
+  getTeamPermissions(workspaceId: string): DbTeamPermissions {
+    const ws = this.getWorkspaceById(workspaceId);
+    return {
+      ...DEFAULT_TEAM_PERMISSIONS,
+      ...(ws?.teamPermissions || {}),
+    };
+  }
+
+  updateTeamPermissions(
+    workspaceId: string,
+    patch: Partial<DbTeamPermissions>
+  ): DbTeamPermissions {
+    const ws = this.getWorkspaceById(workspaceId);
+    if (!ws) throw new Error('Workspace not found.');
+    const next: DbTeamPermissions = {
+      ...DEFAULT_TEAM_PERMISSIONS,
+      ...(ws.teamPermissions || {}),
+    };
+    (Object.keys(DEFAULT_TEAM_PERMISSIONS) as (keyof DbTeamPermissions)[]).forEach((key) => {
+      if (typeof patch[key] === 'boolean') {
+        next[key] = patch[key]!;
+      }
+    });
+    ws.teamPermissions = next;
+    ws.updatedAtMs = Date.now();
+    this.persist();
+    return next;
+  }
+
+  isUserSuspended(userId: string): boolean {
+    const allMemberships = this.store.workspaceMembers.filter((m) => m.userId === userId);
+    return allMemberships.length > 0 && allMemberships.every((m) => m.status === 'suspended');
+  }
+
+  updateMemberDetails(
+    workspaceId: string,
+    memberId: string,
+    patch: { roleId?: RoleId; department?: string; status?: 'active' | 'suspended' },
+    actorUserId?: string
+  ): DbWorkspaceMember {
     const member = this.store.workspaceMembers.find(
       (m) => m.id === memberId && m.workspaceId === workspaceId
     );
     if (!member) throw new Error('Member not found in this workspace.');
-    if (member.roleId === 'Owner' && newRole !== 'Owner') {
-      const ownersCount = this.store.workspaceMembers.filter(
-        (m) => m.workspaceId === workspaceId && m.roleId === 'Owner' && m.status === 'active'
-      ).length;
-      if (ownersCount <= 1) {
-        throw new Error('Cannot demote the sole Owner of the workspace.');
-      }
+
+    if (patch.status === 'suspended' && member.userId === actorUserId) {
+      throw new Error('You cannot deactivate your own account.');
     }
-    member.roleId = newRole;
+
+    const activeAdmins = this.store.workspaceMembers.filter(
+      (m) =>
+        m.workspaceId === workspaceId &&
+        (m.roleId === 'Owner' || m.roleId === 'Admin') &&
+        m.status === 'active'
+    );
+    const targetIsAdmin = member.roleId === 'Owner' || member.roleId === 'Admin';
+    const nextRole = patch.roleId || member.roleId;
+    const nextIsAdmin = nextRole === 'Owner' || nextRole === 'Admin';
+    const nextStatus = patch.status || member.status;
+
+    if (targetIsAdmin && (!nextIsAdmin || nextStatus === 'suspended') && activeAdmins.length <= 1) {
+      throw new Error('Cannot demote or deactivate the sole Admin of the workspace.');
+    }
+
+    if (patch.roleId) member.roleId = patch.roleId;
+    if (patch.department !== undefined) member.department = patch.department.trim() || 'Operations';
+    if (patch.status) member.status = patch.status;
     member.updatedAtMs = Date.now();
     this.persist();
     return member;
+  }
+
+  updateMemberRole(workspaceId: string, memberId: string, newRole: RoleId): DbWorkspaceMember {
+    return this.updateMemberDetails(workspaceId, memberId, { roleId: newRole });
   }
 
   removeMember(workspaceId: string, memberId: string): void {
@@ -1693,12 +1842,59 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     return { workflow: wf, tasks: createdTasks, approval: createdApproval };
   }
 
-  updateWorkflow(workspaceId: string, workflowId: string, patch: Partial<DbWorkflow>): DbWorkflow {
+  updateWorkflow(
+    workspaceId: string,
+    workflowId: string,
+    patch: Partial<DbWorkflow>,
+    actor?: { userId: string; isAdmin: boolean }
+  ): DbWorkflow {
     const wf = this.store.workflows.find((w) => w.id === workflowId);
     if (!wf) throw new Error('Workflow not found.');
-    if (wf.workspaceId !== workspaceId && !(wf.sharedWith || []).some((s) => s.permission === 'edit')) {
+
+    const actorUser = actor ? this.findUserById(actor.userId) : undefined;
+    const actorEmail = (actorUser?.email || '').toLowerCase();
+    const actorMember = actor ? this.getMembership(actor.userId, workspaceId) : undefined;
+    const actorDept = (actorMember?.department || '').toLowerCase();
+    const hasEditShare =
+      actor &&
+      (wf.sharedWith || []).some(
+        (s) =>
+          s.permission === 'edit' &&
+          ((s.targetType === 'user' &&
+            (s.targetId === actor.userId || (actorEmail && s.targetId.toLowerCase() === actorEmail))) ||
+            (s.targetType === 'department' && actorDept && s.targetId.toLowerCase() === actorDept))
+      );
+
+    if (wf.workspaceId !== workspaceId && !hasEditShare) {
       throw new Error('Workflow not found in active workspace.');
     }
+
+    if (actor && !actor.isAdmin) {
+      if (wf.createdByUserId !== actor.userId && !hasEditShare) {
+        const err = new Error('Forbidden: You can only edit your own workflows or ones shared with edit access.') as Error & { statusCode?: number };
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const openRequest = this.store.approvals.find(
+        (a) =>
+          a.workspaceId === wf.workspaceId &&
+          a.workflowId === wf.id &&
+          ['pending', 'submitted', 'in_review'].includes(a.status)
+      );
+      if (
+        patch.status === 'approved' ||
+        ((wf.status === 'awaiting_approval' || openRequest) &&
+          (patch.status === 'completed' || patch.status === 'approved'))
+      ) {
+        const err = new Error(
+          'Forbidden: Items waiting on admin approval stay locked until an Admin decides.'
+        ) as Error & { statusCode?: number };
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
     const allowed: (keyof DbWorkflow)[] = [
       'title',
       'description',
@@ -1862,60 +2058,33 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     );
     if (!wf) throw new Error('Workflow not found in active workspace.');
 
-    wf.status = 'awaiting_approval';
-    wf.updatedAtMs = Date.now();
-
-    const now = Date.now();
-    const apr: DbApproval = {
-      id: makeId('apr'),
+    const apr = this.createRequest({
       workspaceId: input.workspaceId,
+      type: 'workflow',
+      title: wf.title,
+      details: input.reason?.trim() || `Submitted by ${input.requestedByName} for review.`,
+      department: wf.category || 'Operations',
+      urgency: (['low', 'medium', 'high', 'critical'].includes(wf.priority)
+        ? wf.priority
+        : 'medium') as 'low' | 'medium' | 'high' | 'critical',
+      dueDate: wf.dueDate,
       workflowId: wf.id,
-      workflowTitle: wf.title,
-      actionType: 'Workflow Approval',
-      integrationTarget: wf.category || 'Operations',
-      isSimulated: false,
-      riskLevel: wf.priority === 'critical' || wf.priority === 'high' ? 'high' : 'medium',
-      reason: input.reason?.trim() || `Submitted by ${input.requestedByName} for review.`,
-      proposedPayload: JSON.stringify({
-        workflowCode: wf.code,
-        steps: (wf.stepItems || []).map((s) => s.title),
-      }),
-      requestedBy: input.requestedByName,
       requestedByUserId: input.requestedByUserId,
-      reviewerId: input.reviewerId,
-      status: 'pending',
-      createdAtMs: now,
-      updatedAtMs: now,
-    };
-    this.store.approvals.push(apr);
-
-    // Notify reviewers other than requester
-    const members = this.listWorkspaceMembers(input.workspaceId);
-    for (const m of members) {
-      if (
-        m.userId !== input.requestedByUserId &&
-        ['Owner', 'Admin', 'Manager'].includes(m.roleId)
-      ) {
-        this.addNotification({
-          workspaceId: input.workspaceId,
-          userId: m.userId,
-          type: 'approval_request',
-          title: `Approval needed: ${wf.title}`,
-          message: `${input.requestedByName} submitted "${wf.title}" for approval.`,
-          linkSection: 'approvals',
-        });
-      }
-    }
-
-    this.persist();
+      requestedByName: input.requestedByName,
+    });
     return { workflow: wf, approval: apr };
   }
 
-  deleteWorkflow(workspaceId: string, workflowId: string): void {
+  deleteWorkflow(workspaceId: string, workflowId: string, actor?: { userId: string; isAdmin: boolean }): void {
     const idx = this.store.workflows.findIndex(
       (w) => w.id === workflowId && w.workspaceId === workspaceId
     );
     if (idx === -1) throw new Error('Workflow not found in active workspace.');
+    if (actor && !actor.isAdmin && this.store.workflows[idx].createdByUserId !== actor.userId) {
+      const err = new Error('Forbidden: You cannot delete another person\'s workflow.') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
     this.store.workflows.splice(idx, 1);
     this.store.tasks = this.store.tasks.filter(
       (t) => !(t.workspaceId === workspaceId && t.workflowId === workflowId)
@@ -1941,9 +2110,49 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     return task;
   }
 
-  updateTask(workspaceId: string, taskId: string, patch: Partial<DbTask>): DbTask {
+  updateTask(
+    workspaceId: string,
+    taskId: string,
+    patch: Partial<DbTask>,
+    actor?: { userId: string; isAdmin: boolean; userName?: string }
+  ): DbTask {
     const task = this.store.tasks.find((t) => t.id === taskId && t.workspaceId === workspaceId);
     if (!task) throw new Error('Task not found in active workspace.');
+
+    if (actor && !actor.isAdmin) {
+      const isAssignee =
+        Boolean(actor.userName) &&
+        task.assignee.toLowerCase() === actor.userName!.trim().toLowerCase();
+      if (task.createdByUserId !== actor.userId && !isAssignee) {
+        const err = new Error('Forbidden: You can only update your own tasks.') as Error & { statusCode?: number };
+        err.statusCode = 403;
+        throw err;
+      }
+      if (
+        (patch.status === 'completed' || patch.status === 'approved') &&
+        task.requiresApproval
+      ) {
+        const linkedApproved = this.store.approvals.some(
+          (a) =>
+            a.workspaceId === workspaceId &&
+            a.workflowId === task.workflowId &&
+            a.status === 'approved'
+        );
+        if (!linkedApproved) {
+          const err = new Error(
+            'Forbidden: Approval-gated tasks stay locked until an Admin approves the request.'
+          ) as Error & { statusCode?: number };
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+      if (patch.requiresApproval === false && task.requiresApproval) {
+        const err = new Error('Forbidden: Cannot bypass approval requirement.') as Error & { statusCode?: number };
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+
     const allowed: (keyof DbTask)[] = [
       'title',
       'description',
@@ -1987,11 +2196,16 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     return item;
   }
 
-  deleteTask(workspaceId: string, taskId: string): void {
+  deleteTask(workspaceId: string, taskId: string, actor?: { userId: string; isAdmin: boolean }): void {
     const idx = this.store.tasks.findIndex(
       (t) => t.id === taskId && t.workspaceId === workspaceId
     );
     if (idx === -1) throw new Error('Task not found in active workspace.');
+    if (actor && !actor.isAdmin && this.store.tasks[idx].createdByUserId !== actor.userId) {
+      const err = new Error('Forbidden: You cannot delete another person\'s task.') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
     this.store.tasks.splice(idx, 1);
     this.persist();
   }
@@ -2009,11 +2223,16 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     return doc;
   }
 
-  deleteDocument(workspaceId: string, docId: string): void {
+  deleteDocument(workspaceId: string, docId: string, actor?: { userId: string; isAdmin: boolean }): void {
     const idx = this.store.documents.findIndex(
       (d) => d.id === docId && d.workspaceId === workspaceId
     );
     if (idx === -1) throw new Error('Document not found in active workspace.');
+    if (actor && !actor.isAdmin && this.store.documents[idx].uploadedByUserId !== actor.userId) {
+      const err = new Error('Forbidden: You cannot delete another person\'s document.') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
     this.store.documents.splice(idx, 1);
     this.persist();
   }
@@ -2029,6 +2248,339 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     this.store.approvals.push(apr);
     this.persist();
     return apr;
+  }
+
+  createRequest(input: {
+    workspaceId: string;
+    type: DbRequestType;
+    customTypeTitle?: string;
+    title: string;
+    details: string;
+    department: string;
+    urgency: 'low' | 'medium' | 'high' | 'critical';
+    dueDate?: string;
+    attachmentName?: string;
+    attachmentData?: string;
+    workflowId?: string;
+    requestedByUserId: string;
+    requestedByName: string;
+  }): DbApproval {
+    const now = Date.now();
+    const cleanTitle = input.title.trim() || 'Approval Request';
+    const cleanDetails = input.details.trim() || 'Submitted for admin review.';
+    const typeLabels: Record<DbRequestType, string> = {
+      workflow: 'Workflow',
+      expense: 'Expense',
+      purchase: 'Purchase',
+      time_off: 'Time Off',
+      access: 'Access Request',
+      document_signoff: 'Document Sign-Off',
+      other: input.customTypeTitle?.trim() || 'Other',
+    };
+
+    if (input.workflowId) {
+      const wf = this.store.workflows.find(
+        (w) => w.id === input.workflowId && w.workspaceId === input.workspaceId
+      );
+      if (wf) {
+        wf.status = 'awaiting_approval';
+        wf.updatedAtMs = now;
+      }
+    }
+
+    const reqItem: DbApproval = {
+      id: makeId('req'),
+      workspaceId: input.workspaceId,
+      workflowId: input.workflowId || '',
+      workflowTitle: cleanTitle,
+      type: input.type,
+      customTypeTitle: input.type === 'other' ? (input.customTypeTitle?.trim() || 'Other') : undefined,
+      title: cleanTitle,
+      details: cleanDetails,
+      department: input.department || 'Operations',
+      urgency: input.urgency || 'medium',
+      dueDate: input.dueDate || undefined,
+      attachmentName: input.attachmentName?.trim() || undefined,
+      attachmentData: input.attachmentData || undefined,
+      actionType: typeLabels[input.type],
+      integrationTarget: input.department || 'Operations',
+      isSimulated: false,
+      riskLevel: input.urgency === 'critical' || input.urgency === 'high' ? 'high' : input.urgency === 'low' ? 'low' : 'medium',
+      reason: cleanDetails,
+      proposedPayload: JSON.stringify({
+        type: input.type,
+        customTypeTitle: input.customTypeTitle,
+        dueDate: input.dueDate,
+        attachmentName: input.attachmentName,
+      }),
+      requestedBy: input.requestedByName,
+      requestedByUserId: input.requestedByUserId,
+      status: 'submitted',
+      history: [
+        {
+          id: makeId('hst'),
+          actorId: input.requestedByUserId,
+          actorName: input.requestedByName,
+          action: 'Submitted request',
+          note: cleanDetails,
+          createdAtMs: now,
+        },
+      ],
+      comments: [],
+      staleNotified: false,
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+
+    this.store.approvals.push(reqItem);
+
+    // Notify all active Admins except the requester
+    const members = this.listWorkspaceMembers(input.workspaceId);
+    for (const m of members) {
+      if (
+        m.userId !== input.requestedByUserId &&
+        m.status === 'active' &&
+        (m.roleId === 'Owner' || m.roleId === 'Admin')
+      ) {
+        this.addNotification({
+          workspaceId: input.workspaceId,
+          userId: m.userId,
+          type: 'approval_request',
+          title: `New ${typeLabels[input.type]} request`,
+          message: `${input.requestedByName} submitted "${cleanTitle}" for your review.`,
+          linkSection: 'approvals',
+        });
+      }
+    }
+
+    this.addAuditLog({
+      workspaceId: input.workspaceId,
+      actorUserId: input.requestedByUserId,
+      actorName: input.requestedByName,
+      workflowId: reqItem.workflowId || reqItem.id,
+      workflowTitle: cleanTitle,
+      eventType: 'REQUEST_SUBMITTED',
+      summary: `${input.requestedByName} submitted ${typeLabels[input.type]} request "${cleanTitle}".`,
+      status: 'pending',
+      isSimulated: false,
+      durationMs: 0,
+    });
+
+    this.persist();
+    return reqItem;
+  }
+
+  markRequestInReview(
+    workspaceId: string,
+    requestId: string,
+    adminUserId: string,
+    adminName: string
+  ): DbApproval {
+    const reqItem = this.store.approvals.find(
+      (a) => a.id === requestId && a.workspaceId === workspaceId
+    );
+    if (!reqItem) throw new Error('Request not found.');
+    if (reqItem.status === 'approved' || reqItem.status === 'rejected') {
+      throw new Error('This request has already been decided.');
+    }
+    const now = Date.now();
+    reqItem.status = 'in_review';
+    reqItem.updatedAtMs = now;
+    reqItem.history = [
+      ...(reqItem.history || []),
+      {
+        id: makeId('hst'),
+        actorId: adminUserId,
+        actorName: adminName,
+        action: 'Marked In review',
+        createdAtMs: now,
+      },
+    ];
+    if (reqItem.requestedByUserId && reqItem.requestedByUserId !== adminUserId) {
+      this.addNotification({
+        workspaceId,
+        userId: reqItem.requestedByUserId,
+        type: 'approval_result',
+        title: `Request in review: ${reqItem.title || reqItem.workflowTitle}`,
+        message: `${adminName} moved your request to In review.`,
+        linkSection: 'my_requests',
+      });
+    }
+    this.persist();
+    return reqItem;
+  }
+
+  addRequestComment(
+    workspaceId: string,
+    requestId: string,
+    author: { userId: string; name: string; role: 'Admin' | 'Team' },
+    text: string
+  ): DbApproval {
+    const reqItem = this.store.approvals.find(
+      (a) => a.id === requestId && a.workspaceId === workspaceId
+    );
+    if (!reqItem) throw new Error('Request not found.');
+    if (author.role === 'Team' && reqItem.requestedByUserId !== author.userId) {
+      const err = new Error('Forbidden: You can only comment on your own requests.') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
+    const now = Date.now();
+    const cleanText = text.trim();
+    const comment: DbRequestComment = {
+      id: makeId('rcm'),
+      authorId: author.userId,
+      authorName: author.name,
+      authorRole: author.role,
+      text: cleanText,
+      createdAtMs: now,
+    };
+    reqItem.comments = [...(reqItem.comments || []), comment];
+    reqItem.history = [
+      ...(reqItem.history || []),
+      {
+        id: makeId('hst'),
+        actorId: author.userId,
+        actorName: author.name,
+        action: 'Commented',
+        note: cleanText,
+        createdAtMs: now,
+      },
+    ];
+    reqItem.updatedAtMs = now;
+
+    if (author.role === 'Admin' && reqItem.requestedByUserId && reqItem.requestedByUserId !== author.userId) {
+      this.addNotification({
+        workspaceId,
+        userId: reqItem.requestedByUserId,
+        type: 'approval_result',
+        title: `New comment on "${reqItem.title || reqItem.workflowTitle}"`,
+        message: `${author.name} commented: "${cleanText.slice(0, 140)}"`,
+        linkSection: 'my_requests',
+      });
+    } else if (author.role === 'Team') {
+      const members = this.listWorkspaceMembers(workspaceId);
+      for (const m of members) {
+        if (m.status === 'active' && (m.roleId === 'Owner' || m.roleId === 'Admin')) {
+          this.addNotification({
+            workspaceId,
+            userId: m.userId,
+            type: 'approval_request',
+            title: `Reply on "${reqItem.title || reqItem.workflowTitle}"`,
+            message: `${author.name} commented: "${cleanText.slice(0, 140)}"`,
+            linkSection: 'approvals',
+          });
+        }
+      }
+    }
+
+    this.persist();
+    return reqItem;
+  }
+
+  resubmitRequest(
+    workspaceId: string,
+    requestId: string,
+    userId: string,
+    userName: string,
+    patch: { details?: string; dueDate?: string; attachmentName?: string; attachmentData?: string }
+  ): DbApproval {
+    const reqItem = this.store.approvals.find(
+      (a) => a.id === requestId && a.workspaceId === workspaceId
+    );
+    if (!reqItem) throw new Error('Request not found.');
+    if (reqItem.requestedByUserId !== userId) {
+      const err = new Error('Forbidden: Only the requester can resubmit this request.') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      throw err;
+    }
+    if (reqItem.status !== 'changes_requested') {
+      throw new Error('Only requests with "Changes requested" status can be resubmitted.');
+    }
+    const now = Date.now();
+    if (patch.details !== undefined) {
+      reqItem.details = patch.details.trim();
+      reqItem.reason = patch.details.trim();
+    }
+    if (patch.dueDate !== undefined) reqItem.dueDate = patch.dueDate || undefined;
+    if (patch.attachmentName !== undefined) reqItem.attachmentName = patch.attachmentName || undefined;
+    if (patch.attachmentData !== undefined) reqItem.attachmentData = patch.attachmentData || undefined;
+    reqItem.status = 'submitted';
+    reqItem.staleNotified = false;
+    reqItem.updatedAtMs = now;
+    reqItem.history = [
+      ...(reqItem.history || []),
+      {
+        id: makeId('hst'),
+        actorId: userId,
+        actorName: userName,
+        action: 'Resubmitted after changes',
+        note: reqItem.details,
+        createdAtMs: now,
+      },
+    ];
+
+    if (reqItem.workflowId) {
+      const wf = this.store.workflows.find(
+        (w) => w.id === reqItem.workflowId && w.workspaceId === workspaceId
+      );
+      if (wf) {
+        wf.status = 'awaiting_approval';
+        wf.updatedAtMs = now;
+      }
+    }
+
+    const members = this.listWorkspaceMembers(workspaceId);
+    for (const m of members) {
+      if (m.userId !== userId && m.status === 'active' && (m.roleId === 'Owner' || m.roleId === 'Admin')) {
+        this.addNotification({
+          workspaceId,
+          userId: m.userId,
+          type: 'approval_request',
+          title: `Resubmitted: ${reqItem.title || reqItem.workflowTitle}`,
+          message: `${userName} updated and resubmitted this request.`,
+          linkSection: 'approvals',
+        });
+      }
+    }
+    this.persist();
+    return reqItem;
+  }
+
+  checkStalePendingRequests(): number {
+    const thresholdMs = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    let created = 0;
+
+    for (const apr of this.store.approvals) {
+      const isPending =
+        apr.status === 'pending' || apr.status === 'submitted' || apr.status === 'in_review';
+      if (!isPending || apr.staleNotified) continue;
+      if (now - apr.createdAtMs < thresholdMs) continue;
+
+      apr.staleNotified = true;
+      const members = this.listWorkspaceMembers(apr.workspaceId);
+      for (const m of members) {
+        if (
+          m.status === 'active' &&
+          (m.roleId === 'Owner' || m.roleId === 'Admin') &&
+          m.userId !== apr.requestedByUserId
+        ) {
+          this.addNotification({
+            workspaceId: apr.workspaceId,
+            userId: m.userId,
+            type: 'approval_request',
+            title: `Waiting over 24 hours: ${apr.title || apr.workflowTitle}`,
+            message: `${apr.requestedBy}'s request has been waiting more than 24 hours for a decision.`,
+            linkSection: 'approvals',
+          });
+          created += 1;
+        }
+      }
+    }
+
+    if (created > 0) this.persist();
+    return created;
   }
 
   resolveApproval(
@@ -2049,15 +2601,43 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
       apr.requestedByUserId === reviewerUserId
     ) {
       const err = new Error(
-        'You cannot approve or reject your own request. Ask another team reviewer.'
+        'You cannot approve or reject your own request. Ask another Admin to review it.'
       ) as Error & { statusCode?: number };
       err.statusCode = 403;
       throw err;
     }
+    if (decision === 'rejected' && (!reviewerNote || !reviewerNote.trim())) {
+      const err = new Error('A reason is required when rejecting a request.') as Error & {
+        statusCode?: number;
+      };
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const now = Date.now();
+    const cleanNote = reviewerNote?.trim() || '';
     apr.status = decision;
     apr.reviewedBy = reviewedBy;
-    apr.reviewerNote = reviewerNote || '';
-    apr.updatedAtMs = Date.now();
+    apr.reviewedByUserId = reviewerUserId;
+    apr.reviewerNote = cleanNote;
+    apr.decidedAtMs = now;
+    apr.updatedAtMs = now;
+    apr.history = [
+      ...(apr.history || []),
+      {
+        id: makeId('hst'),
+        actorId: reviewerUserId || 'admin',
+        actorName: reviewedBy,
+        action:
+          decision === 'approved'
+            ? 'Approved'
+            : decision === 'rejected'
+            ? 'Rejected'
+            : 'Requested changes',
+        note: cleanNote || undefined,
+        createdAtMs: now,
+      },
+    ];
 
     // Update linked workflow & task statuses
     const wf = this.store.workflows.find(
@@ -2070,20 +2650,41 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
           : decision === 'rejected'
           ? 'failed'
           : 'blocked';
-      wf.updatedAtMs = Date.now();
+      if (decision === 'changes_requested' && cleanNote) {
+        wf.blockedReason = cleanNote;
+      }
+      wf.updatedAtMs = now;
     }
 
     this.store.tasks.forEach((t) => {
       if (t.workspaceId === workspaceId && t.workflowId === apr.workflowId) {
         if (decision === 'approved' && (t.requiresApproval || t.status === 'blocked')) {
           t.status = 'completed';
-          t.updatedAtMs = Date.now();
+          t.updatedAtMs = now;
         } else if (decision !== 'approved' && t.requiresApproval) {
           t.status = 'blocked';
-          t.updatedAtMs = Date.now();
+          t.updatedAtMs = now;
         }
       }
     });
+
+    if (apr.requestedByUserId && apr.requestedByUserId !== reviewerUserId) {
+      const titleLabel = apr.title || apr.workflowTitle;
+      const decisionVerb =
+        decision === 'approved'
+          ? 'approved'
+          : decision === 'rejected'
+          ? 'rejected'
+          : 'requested changes on';
+      this.addNotification({
+        workspaceId,
+        userId: apr.requestedByUserId,
+        type: 'approval_result',
+        title: `Request ${decision === 'changes_requested' ? 'needs changes' : decision}: ${titleLabel}`,
+        message: `${reviewedBy} ${decisionVerb} "${titleLabel}"${cleanNote ? ` — "${cleanNote}"` : '.'}`,
+        linkSection: 'my_requests',
+      });
+    }
 
     if (decision === 'approved') {
       const targetLower = apr.integrationTarget.toLowerCase();
@@ -2096,7 +2697,7 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
       if (matchedInt) {
         matchedInt.executionsCount += 1;
         matchedInt.lastSyncAt = new Date().toISOString();
-        matchedInt.updatedAtMs = Date.now();
+        matchedInt.updatedAtMs = now;
       }
     }
 
@@ -2288,25 +2889,6 @@ ESCALATION POLICY: Route P1/P2 login failures to Identity & Auth Engineering wit
     ws.ownerId = target.userId;
     ws.updatedAtMs = Date.now();
     this.persist();
-  }
-
-  updateMemberDetails(
-    workspaceId: string,
-    memberId: string,
-    patch: { department?: string; status?: 'active' | 'suspended' }
-  ): DbWorkspaceMember {
-    const member = this.store.workspaceMembers.find(
-      (m) => m.id === memberId && m.workspaceId === workspaceId
-    );
-    if (!member) throw new Error('Member not found.');
-    if (member.roleId === 'Owner' && patch.status === 'suspended') {
-      throw new Error('Cannot suspend the workspace Owner.');
-    }
-    if (patch.department) member.department = patch.department;
-    if (patch.status) member.status = patch.status;
-    member.updatedAtMs = Date.now();
-    this.persist();
-    return member;
   }
 
   // --- Idempotent Workflow Execution ---

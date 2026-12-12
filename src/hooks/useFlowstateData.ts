@@ -237,7 +237,7 @@ export function useFlowstateData() {
           ...me.profile,
           uid: me.user.uid,
           email: me.user.email,
-          role: targetWs?.role || 'Owner',
+          role: targetWs?.role || 'Member',
           department: me.profile.department || 'Operations',
           organizationName: targetWs?.name || 'Personal Workspace',
         });
