@@ -9,6 +9,7 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
+  DbRequestType,
   dbStore,
   RoleId,
   signSessionToken,
@@ -28,8 +29,13 @@ import {
 } from './server/insightService';
 import {
   authenticateRoleLogin,
+  buildAdminDashboardPayload,
+  buildTeamDashboardPayload,
+  checkTeamPermissionFlag,
   ensureRolePortalSeeded,
+  ensureUserInPrimaryCompanyWorkspace,
   isDemoCredentialsEnabled,
+  REQUEST_TYPE_PERMISSION_MAP,
   resolveUserPortalRole,
 } from './server/rolePortalService';
 
@@ -391,6 +397,22 @@ async function verifyAuthToken(token: string): Promise<VerifiedUser> {
   };
 }
 
+const sseClients = new Map<string, Set<Response>>();
+
+function emitWorkspaceEvent(workspaceId: string, resource: string) {
+  if (!workspaceId) return;
+  const clients = sseClients.get(workspaceId);
+  if (!clients || clients.size === 0) return;
+  const payload = `data: ${JSON.stringify({ type: 'workspace_updated', resource, ts: Date.now() })}\n\n`;
+  for (const client of clients) {
+    try {
+      client.write(payload);
+    } catch {
+      clients.delete(client);
+    }
+  }
+}
+
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   try {
     const authHeader = req.headers.authorization || '';
@@ -404,6 +426,10 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
       return;
     }
     const user = await verifyAuthToken(token);
+    if (dbStore.isUserSuspended(user.uid)) {
+      res.status(403).json({ error: 'Your account has been deactivated by an administrator.' });
+      return;
+    }
     req.authUser = user;
     next();
   } catch (err) {
@@ -972,19 +998,44 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
       authProvider: 'email',
       emailVerified: true,
     });
+    // Create account always creates a Team member (never Admin)
+    const companyWsId = ensureUserInPrimaryCompanyWorkspace(user.id);
+    const resolved = resolveUserPortalRole(user.id);
+
     const token = signSessionToken({
       uid: user.id,
       email: user.email,
       emailVerified: user.emailVerified,
       name: profile.displayName,
     });
+
+    if (companyWsId) {
+      dbStore.addAuditLog({
+        workspaceId: companyWsId,
+        actorUserId: user.id,
+        actorName: profile.displayName,
+        workflowId: 'auth',
+        workflowTitle: 'Team Member Registered',
+        eventType: 'USER_REGISTERED',
+        summary: `${profile.displayName} (${user.email}) created a Team account.`,
+        status: 'success',
+        isSimulated: false,
+        durationMs: 0,
+      });
+      emitWorkspaceEvent(companyWsId, 'members');
+    }
+
     res.status(201).json({
       token,
+      role: 'Team',
+      redirectTo: '/team',
       user: {
         uid: user.id,
         email: user.email,
         emailVerified: user.emailVerified,
         displayName: profile.displayName,
+        role: resolved.role,
+        workspaceId: resolved.workspaceId,
       },
       profile,
       workspaces: dbStore.listUserWorkspaces(user.id),
@@ -1007,7 +1058,12 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
+    if (dbStore.isUserSuspended(user.id)) {
+      res.status(403).json({ error: 'Your account has been deactivated by an administrator.' });
+      return;
+    }
     const profile = dbStore.getUserProfile(user.id)!;
+    const resolved = resolveUserPortalRole(user.id);
     const token = signSessionToken({
       uid: user.id,
       email: user.email,
@@ -1016,11 +1072,15 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
     });
     res.json({
       token,
+      role: resolved.role,
+      redirectTo: resolved.redirectTo,
       user: {
         uid: user.id,
         email: user.email,
         emailVerified: user.emailVerified,
         displayName: profile.displayName,
+        role: resolved.role,
+        workspaceId: resolved.workspaceId,
       },
       profile,
       workspaces: dbStore.listUserWorkspaces(user.id),
@@ -1394,8 +1454,93 @@ function triggerWorkspaceDashboardSync(workspaceId: string): void {
 }
 
 // ============================================================================
-// 3B. ROLE-BASED PORTAL AUTH & ENDPOINTS (/signin, /admin, /team)
+// 3B. ROLE-BASED PORTAL AUTH, LIVE EVENTS & TEAM / ADMIN ENDPOINTS
 // ============================================================================
+
+function requireAdminPortal(
+  req: AuthedRequest,
+  res: Response
+): { workspaceId: string; role: 'Admin' } | null {
+  const resolved = resolveUserPortalRole(req.authUser!.uid);
+  if (resolved.role !== 'Admin' || !resolved.workspaceId) {
+    res.status(403).json({ error: "You don't have access" });
+    return null;
+  }
+  return { workspaceId: resolved.workspaceId, role: 'Admin' };
+}
+
+function getTeamWorkspaceContext(userId: string): {
+  workspaceId: string;
+  isAdmin: boolean;
+  userName: string;
+} {
+  let resolved = resolveUserPortalRole(userId);
+  if (!resolved.workspaceId) {
+    ensureUserInPrimaryCompanyWorkspace(userId);
+    resolved = resolveUserPortalRole(userId);
+  }
+  const profile = dbStore.getUserProfile(userId);
+  const user = dbStore.findUserById(userId);
+  return {
+    workspaceId: resolved.workspaceId,
+    isAdmin: resolved.role === 'Admin',
+    userName: profile?.displayName || user?.email.split('@')[0] || 'Teammate',
+  };
+}
+
+app.get('/api/events', async (req: Request, res: Response) => {
+  try {
+    const queryToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const authHeader = req.headers.authorization || '';
+    const bearerToken = authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : '';
+    const token = queryToken || bearerToken;
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const authUser = await verifyAuthToken(token);
+    if (dbStore.isUserSuspended(authUser.uid)) {
+      res.status(403).json({ error: 'Account deactivated.' });
+      return;
+    }
+    const resolved = resolveUserPortalRole(authUser.uid);
+    const workspaceId = resolved.workspaceId;
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`data: ${JSON.stringify({ type: 'connected', workspaceId })}\n\n`);
+
+    if (workspaceId) {
+      let set = sseClients.get(workspaceId);
+      if (!set) {
+        set = new Set();
+        sseClients.set(workspaceId, set);
+      }
+      set.add(res);
+    }
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      if (workspaceId) {
+        sseClients.get(workspaceId)?.delete(res);
+      }
+    });
+  } catch {
+    res.status(401).json({ error: 'Invalid session token.' });
+  }
+});
 
 app.get('/api/role-auth/config', (_req: Request, res: Response) => {
   res.json({
@@ -1424,11 +1569,12 @@ app.post('/api/role-auth/login', (req: Request, res: Response) => {
 
 app.get('/api/role-portal/session', requireAuth, (req: AuthedRequest, res: Response) => {
   const resolved = resolveUserPortalRole(req.authUser!.uid);
+  const profile = dbStore.getUserProfile(req.authUser!.uid);
   res.json({
     user: {
       id: req.authUser!.uid,
       email: req.authUser!.email,
-      name: req.authUser!.name,
+      name: profile?.displayName || req.authUser!.name,
       role: resolved.role,
       workspaceId: resolved.workspaceId,
     },
@@ -1437,69 +1583,59 @@ app.get('/api/role-portal/session', requireAuth, (req: AuthedRequest, res: Respo
 });
 
 app.get('/api/role-portal/admin', requireAuth, (req: AuthedRequest, res: Response) => {
-  const resolved = resolveUserPortalRole(req.authUser!.uid);
-  if (resolved.role !== 'Admin') {
-    res.status(403).json({ error: "You don't have access" });
-    return;
-  }
-  const data = dbStore.getWorkspaceData(resolved.workspaceId, req.authUser!.uid);
+  const ctx = requireAdminPortal(req, res);
+  if (!ctx) return;
+  const payload = buildAdminDashboardPayload(ctx.workspaceId, req.authUser!.uid);
   res.json({
-    workspaceId: resolved.workspaceId,
+    ...payload,
     stats: {
-      pendingApprovals: data.approvals.filter((a) => a.status === 'pending').length,
-      activeWorkflows: data.workflows.filter((w) => ['in_progress', 'approved'].includes(w.status)).length,
-      failedWorkflows: data.workflows.filter((w) => w.status === 'failed').length,
-      teamMembers: data.members.length,
+      pendingApprovals: payload.summary.needsDecisionCount,
+      activeWorkflows: payload.workflows.filter((w) => ['in_progress', 'approved'].includes(w.status)).length,
+      failedWorkflows: payload.workflows.filter((w) => w.status === 'failed').length,
+      teamMembers: payload.people.length,
     },
-    approvals: data.approvals,
-    members: data.members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      email: m.email,
-      role: m.roleId === 'Owner' || m.roleId === 'Admin' ? 'Admin' : 'Team',
-      status: m.status,
-    })),
-    recentActivity: data.auditLogs
-      .filter((l) => l.eventType.startsWith('APPROVAL_') || l.eventType === 'USER_SIGN_IN')
-      .slice(0, 12),
+    approvals: payload.requests,
+    members: payload.people,
+    recentActivity: payload.auditLogs.slice(0, 12),
   });
 });
 
 app.post('/api/role-portal/admin/approvals/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
-    const resolved = resolveUserPortalRole(req.authUser!.uid);
-    if (resolved.role !== 'Admin') {
-      res.status(403).json({ error: "You don't have access" });
-      return;
-    }
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
     const { decision, comment } = (req.body || {}) as {
-      decision?: 'approved' | 'rejected';
+      decision?: 'approved' | 'rejected' | 'changes_requested';
       comment?: string;
     };
-    if (decision !== 'approved' && decision !== 'rejected') {
-      res.status(400).json({ error: 'Valid decision (approved or rejected) is required.' });
+    if (!decision || !['approved', 'rejected', 'changes_requested'].includes(decision)) {
+      res.status(400).json({ error: 'Valid decision (approved, rejected, or changes_requested) is required.' });
       return;
     }
+    const profile = dbStore.getUserProfile(req.authUser!.uid);
+    const adminName = profile?.displayName || req.authUser!.name || 'Admin';
     const updated = dbStore.resolveApproval(
-      resolved.workspaceId,
+      ctx.workspaceId,
       req.params.id,
       decision,
-      req.authUser!.name || 'Admin',
-      comment
+      adminName,
+      comment,
+      req.authUser!.uid
     );
     dbStore.addAuditLog({
-      workspaceId: resolved.workspaceId,
+      workspaceId: ctx.workspaceId,
       actorUserId: req.authUser!.uid,
-      actorName: req.authUser!.name || 'Admin',
-      workflowId: updated.workflowId,
-      workflowTitle: updated.workflowTitle,
+      actorName: adminName,
+      workflowId: updated.workflowId || updated.id,
+      workflowTitle: updated.title || updated.workflowTitle,
       eventType: `APPROVAL_${decision.toUpperCase()}`,
-      summary: `${req.authUser!.name || 'Admin'} ${decision} "${updated.workflowTitle}"${comment ? ` — "${comment}"` : ''}.`,
-      status: decision === 'approved' ? 'success' : 'failed',
+      summary: `${adminName} ${decision.replace('_', ' ')} "${updated.title || updated.workflowTitle}"${comment ? ` — "${comment}"` : ''}.`,
+      status: decision === 'approved' ? 'success' : decision === 'rejected' ? 'failed' : 'warning',
       isSimulated: updated.isSimulated,
       durationMs: 0,
     });
-    triggerWorkspaceDashboardSync(resolved.workspaceId);
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
     res.json(updated);
   } catch (err) {
     sendRouteError(res, err, 400);
@@ -1507,30 +1643,747 @@ app.post('/api/role-portal/admin/approvals/:id', requireAuth, (req: AuthedReques
 });
 
 app.get('/api/role-portal/team', requireAuth, (req: AuthedRequest, res: Response) => {
-  const resolved = resolveUserPortalRole(req.authUser!.uid);
-  const data = dbStore.getWorkspaceData(resolved.workspaceId, req.authUser!.uid);
-  const userNameLower = (req.authUser!.name || '').toLowerCase();
-  const userEmailLower = (req.authUser!.email || '').toLowerCase();
-
-  const myTasks = data.tasks.filter(
-    (t) =>
-      t.createdByUserId === req.authUser!.uid ||
-      t.assignee.toLowerCase().includes(userNameLower) ||
-      t.assignee.toLowerCase().includes(userEmailLower) ||
-      t.assignee === 'Team Member' ||
-      t.assignee === 'Operations'
-  );
-  const myWorkflows = data.workflows.filter(
-    (w) => w.createdByUserId === req.authUser!.uid || w.recommendedTeam === 'Operations'
-  );
-  const waitingForApproval = data.approvals.filter((a) => a.status === 'pending');
-
+  const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+  const payload = buildTeamDashboardPayload(ctx.workspaceId, req.authUser!.uid);
   res.json({
-    workspaceId: resolved.workspaceId,
-    myTasks,
-    myWorkflows,
-    waitingForApproval,
+    ...payload,
+    waitingForApproval: payload.myRequests.filter(
+      (r) => r.status === 'submitted' || r.status === 'in_review'
+    ),
   });
+});
+
+// --- Dedicated Team Portal Endpoints (/api/team/*) ---
+app.get('/api/team/dashboard', requireAuth, (req: AuthedRequest, res: Response) => {
+  const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+  res.json(buildTeamDashboardPayload(ctx.workspaceId, req.authUser!.uid));
+});
+
+app.post('/api/team/requests', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    if (!ctx.workspaceId) {
+      res.status(400).json({ error: 'No workspace assigned.' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      type?: DbRequestType;
+      customTypeTitle?: string;
+      title?: string;
+      details?: string;
+      department?: string;
+      urgency?: 'low' | 'medium' | 'high' | 'critical';
+      dueDate?: string;
+      attachmentName?: string;
+      attachmentData?: string;
+      workflowId?: string;
+    };
+    const validTypes: DbRequestType[] = [
+      'workflow',
+      'expense',
+      'purchase',
+      'time_off',
+      'access',
+      'document_signoff',
+      'other',
+    ];
+    const reqType: DbRequestType = body.type && validTypes.includes(body.type) ? body.type : 'other';
+    if (!ctx.isAdmin) {
+      const permKey = REQUEST_TYPE_PERMISSION_MAP[reqType];
+      checkTeamPermissionFlag(
+        ctx.workspaceId,
+        permKey,
+        'Your admin has disabled submitting this type of request.'
+      );
+    }
+    if (reqType === 'other' && !body.customTypeTitle?.trim() && !body.title?.trim()) {
+      res.status(400).json({ error: 'Please enter a title for your request.' });
+      return;
+    }
+    if (!body.title?.trim()) {
+      res.status(400).json({ error: 'Request title is required.' });
+      return;
+    }
+    const created = dbStore.createRequest({
+      workspaceId: ctx.workspaceId,
+      type: reqType,
+      customTypeTitle: body.customTypeTitle?.slice(0, 120),
+      title: body.title.slice(0, 200),
+      details: String(body.details || '').slice(0, 4000),
+      department: String(body.department || 'Operations').slice(0, 80),
+      urgency: ['low', 'medium', 'high', 'critical'].includes(String(body.urgency))
+        ? (body.urgency as 'low' | 'medium' | 'high' | 'critical')
+        : 'medium',
+      dueDate: body.dueDate ? String(body.dueDate).slice(0, 40) : undefined,
+      attachmentName: body.attachmentName ? String(body.attachmentName).slice(0, 200) : undefined,
+      attachmentData: body.attachmentData ? String(body.attachmentData).slice(0, 500000) : undefined,
+      workflowId: body.workflowId ? String(body.workflowId) : undefined,
+      requestedByUserId: req.authUser!.uid,
+      requestedByName: ctx.userName,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.status(201).json(created);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/team/requests/:id/comment', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    const { text } = (req.body || {}) as { text?: string };
+    if (!text || !text.trim()) {
+      res.status(400).json({ error: 'Comment cannot be empty.' });
+      return;
+    }
+    const updated = dbStore.addRequestComment(
+      ctx.workspaceId,
+      req.params.id,
+      { userId: req.authUser!.uid, name: ctx.userName, role: ctx.isAdmin ? 'Admin' : 'Team' },
+      text.slice(0, 2000)
+    );
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/team/requests/:id/resubmit', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    const body = (req.body || {}) as {
+      details?: string;
+      dueDate?: string;
+      attachmentName?: string;
+      attachmentData?: string;
+    };
+    const updated = dbStore.resubmitRequest(
+      ctx.workspaceId,
+      req.params.id,
+      req.authUser!.uid,
+      ctx.userName,
+      body
+    );
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/team/workflows', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    if (!ctx.isAdmin) {
+      checkTeamPermissionFlag(
+        ctx.workspaceId,
+        'canCreateWorkflows',
+        'Your admin has disabled creating workflows for Team members.'
+      );
+    }
+    const body = req.body || {};
+    if (!String(body.title || '').trim()) {
+      res.status(400).json({ error: 'Workflow title is required.' });
+      return;
+    }
+    const stepItems = Array.isArray(body.stepItems) ? body.stepItems : undefined;
+    const wf = dbStore.createWorkflow({
+      workspaceId: ctx.workspaceId,
+      createdByUserId: req.authUser!.uid,
+      ownerName: ctx.userName,
+      title: String(body.title).trim().slice(0, 200),
+      description: String(body.description || '').slice(0, 4000),
+      category: String(body.category || 'Operations').slice(0, 80),
+      status: body.status === 'in_progress' ? 'in_progress' : 'draft',
+      priority: String(body.priority || 'medium'),
+      recommendedTeam: String(body.recommendedTeam || body.category || 'Operations').slice(0, 120),
+      triggerType: 'manual',
+      durationMs: 0,
+      steps: Array.isArray(body.steps) ? body.steps : [],
+      stepItems,
+      sharedWith: Array.isArray(body.sharedWith) ? body.sharedWith : [],
+      ragSources: [],
+      dueDate: body.dueDate,
+    });
+    dbStore.addAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: req.authUser!.uid,
+      actorName: ctx.userName,
+      workflowId: wf.id,
+      workflowTitle: wf.title,
+      eventType: 'WORKFLOW_CREATED',
+      summary: `${ctx.userName} created workflow "${wf.title}".`,
+      status: 'success',
+      isSimulated: false,
+      durationMs: 0,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.status(201).json(wf);
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.patch('/api/team/workflows/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    const updated = dbStore.updateWorkflow(ctx.workspaceId, req.params.id, req.body || {}, {
+      userId: req.authUser!.uid,
+      isAdmin: ctx.isAdmin,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.delete('/api/team/workflows/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    dbStore.deleteWorkflow(ctx.workspaceId, req.params.id, {
+      userId: req.authUser!.uid,
+      isAdmin: ctx.isAdmin,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json({ deleted: true });
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.post('/api/team/workflows/:id/comments', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    const { text } = (req.body || {}) as { text?: string };
+    if (!text || !text.trim()) {
+      res.status(400).json({ error: 'Comment text is required.' });
+      return;
+    }
+    const updated = dbStore.addWorkflowComment(
+      req.params.id,
+      req.authUser!.uid,
+      ctx.userName,
+      text.slice(0, 2000)
+    );
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/team/tasks', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    if (!ctx.isAdmin) {
+      checkTeamPermissionFlag(
+        ctx.workspaceId,
+        'canCreateTasks',
+        'Your admin has disabled creating tasks for Team members.'
+      );
+    }
+    const body = req.body || {};
+    if (!String(body.title || '').trim()) {
+      res.status(400).json({ error: 'Task title is required.' });
+      return;
+    }
+    const task = dbStore.createTask({
+      workspaceId: ctx.workspaceId,
+      workflowId: String(body.workflowId || ''),
+      createdByUserId: req.authUser!.uid,
+      title: String(body.title).trim().slice(0, 200),
+      description: String(body.description || '').slice(0, 4000),
+      assignee: String(body.assignee || ctx.userName).slice(0, 120),
+      department: String(body.department || 'Operations').slice(0, 80),
+      priority: String(body.priority || 'medium'),
+      status: ['todo', 'in_progress', 'blocked'].includes(String(body.status))
+        ? String(body.status)
+        : 'todo',
+      dueDate: String(body.dueDate || ''),
+      dependencies: [],
+      comments: [],
+      requiresApproval: false,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.status(201).json(task);
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.patch('/api/team/tasks/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    const updated = dbStore.updateTask(ctx.workspaceId, req.params.id, req.body || {}, {
+      userId: req.authUser!.uid,
+      isAdmin: ctx.isAdmin,
+      userName: ctx.userName,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.delete('/api/team/tasks/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    dbStore.deleteTask(ctx.workspaceId, req.params.id, {
+      userId: req.authUser!.uid,
+      isAdmin: ctx.isAdmin,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json({ deleted: true });
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.post('/api/team/documents', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    if (!ctx.isAdmin) {
+      checkTeamPermissionFlag(
+        ctx.workspaceId,
+        'canUploadKnowledge',
+        'Your admin has disabled uploading Knowledge documents for Team members.'
+      );
+    }
+    const body = req.body || {};
+    if (!String(body.title || body.fileName || '').trim()) {
+      res.status(400).json({ error: 'Document title is required.' });
+      return;
+    }
+    const content = String(body.content || '').slice(0, 80000);
+    const doc = dbStore.createDocument({
+      workspaceId: ctx.workspaceId,
+      uploadedByUserId: req.authUser!.uid,
+      title: String(body.title || body.fileName).trim().slice(0, 200),
+      fileName: String(body.fileName || `${String(body.title || 'doc').replace(/\s+/g, '_')}.txt`).slice(0, 200),
+      fileType: ['pdf', 'docx', 'txt', 'md'].includes(body.fileType) ? body.fileType : 'txt',
+      category: String(body.category || 'Operations').slice(0, 80),
+      content,
+      summary: String(body.summary || content.slice(0, 160)).slice(0, 1000),
+      tags: Array.isArray(body.tags) ? body.tags : [],
+      wordCount: content ? content.trim().split(/\s+/).length : 0,
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'knowledge');
+    res.status(201).json(doc);
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.delete('/api/team/documents/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = getTeamWorkspaceContext(req.authUser!.uid);
+    dbStore.deleteDocument(ctx.workspaceId, req.params.id, {
+      userId: req.authUser!.uid,
+      isAdmin: ctx.isAdmin,
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'knowledge');
+    res.json({ deleted: true });
+  } catch (err) {
+    sendRouteError(res, err, 403);
+  }
+});
+
+app.patch('/api/team/profile', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const body = (req.body || {}) as {
+      displayName?: string;
+      jobTitle?: string;
+      themePreference?: 'light' | 'dark' | 'system';
+      notifyApprovals?: boolean;
+    };
+    const updated = dbStore.updateUserProfile(req.authUser!.uid, {
+      ...(body.displayName !== undefined ? { displayName: body.displayName.trim().slice(0, 120) } : {}),
+      ...(body.jobTitle !== undefined ? { jobTitle: body.jobTitle.trim().slice(0, 120) } : {}),
+      ...(body.themePreference ? { themePreference: body.themePreference } : {}),
+      ...(typeof body.notifyApprovals === 'boolean' ? { notifyApprovals: body.notifyApprovals } : {}),
+    });
+    res.json({ profile: updated });
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+// --- Dedicated Admin Portal Endpoints (/api/admin/*) - STRICTLY ADMIN ONLY ---
+app.get('/api/admin/dashboard', requireAuth, (req: AuthedRequest, res: Response) => {
+  const ctx = requireAdminPortal(req, res);
+  if (!ctx) return;
+  res.json(buildAdminDashboardPayload(ctx.workspaceId, req.authUser!.uid));
+});
+
+app.post('/api/admin/requests/:id/decision', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const { decision, comment } = (req.body || {}) as {
+      decision?: 'approved' | 'rejected' | 'changes_requested' | 'in_review';
+      comment?: string;
+    };
+    if (
+      !decision ||
+      !['approved', 'rejected', 'changes_requested', 'in_review'].includes(decision)
+    ) {
+      res.status(400).json({ error: 'Valid decision is required.' });
+      return;
+    }
+    const profile = dbStore.getUserProfile(req.authUser!.uid);
+    const adminName = profile?.displayName || req.authUser!.name || 'Admin';
+
+    if (decision === 'in_review') {
+      const updated = dbStore.markRequestInReview(
+        ctx.workspaceId,
+        req.params.id,
+        req.authUser!.uid,
+        adminName
+      );
+      emitWorkspaceEvent(ctx.workspaceId, 'requests');
+      res.json(updated);
+      return;
+    }
+
+    const updated = dbStore.resolveApproval(
+      ctx.workspaceId,
+      req.params.id,
+      decision,
+      adminName,
+      comment,
+      req.authUser!.uid
+    );
+    dbStore.addAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: req.authUser!.uid,
+      actorName: adminName,
+      workflowId: updated.workflowId || updated.id,
+      workflowTitle: updated.title || updated.workflowTitle,
+      eventType: `APPROVAL_${decision.toUpperCase()}`,
+      summary: `${adminName} ${decision.replace('_', ' ')} "${updated.title || updated.workflowTitle}"${comment?.trim() ? ` — "${comment.trim()}"` : ''}.`,
+      status: decision === 'approved' ? 'success' : decision === 'rejected' ? 'failed' : 'warning',
+      isSimulated: false,
+      durationMs: 0,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/admin/requests/bulk-decision', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const { requestIds, decision, comment } = (req.body || {}) as {
+      requestIds?: string[];
+      decision?: 'approved' | 'rejected' | 'changes_requested' | 'in_review';
+      comment?: string;
+    };
+    if (!Array.isArray(requestIds) || requestIds.length === 0) {
+      res.status(400).json({ error: 'Select at least one request.' });
+      return;
+    }
+    if (
+      !decision ||
+      !['approved', 'rejected', 'changes_requested', 'in_review'].includes(decision)
+    ) {
+      res.status(400).json({ error: 'Valid bulk decision is required.' });
+      return;
+    }
+    if (decision === 'rejected' && (!comment || !comment.trim())) {
+      res.status(400).json({ error: 'A reason is required when rejecting requests.' });
+      return;
+    }
+
+    const profile = dbStore.getUserProfile(req.authUser!.uid);
+    const adminName = profile?.displayName || req.authUser!.name || 'Admin';
+    const updatedItems = [];
+    const skippedSelf: string[] = [];
+
+    for (const id of requestIds) {
+      try {
+        if (decision === 'in_review') {
+          updatedItems.push(
+            dbStore.markRequestInReview(ctx.workspaceId, id, req.authUser!.uid, adminName)
+          );
+        } else {
+          const item = dbStore.resolveApproval(
+            ctx.workspaceId,
+            id,
+            decision,
+            adminName,
+            comment,
+            req.authUser!.uid
+          );
+          dbStore.addAuditLog({
+            workspaceId: ctx.workspaceId,
+            actorUserId: req.authUser!.uid,
+            actorName: adminName,
+            workflowId: item.workflowId || item.id,
+            workflowTitle: item.title || item.workflowTitle,
+            eventType: `APPROVAL_${decision.toUpperCase()}`,
+            summary: `${adminName} ${decision.replace('_', ' ')} "${item.title || item.workflowTitle}"${comment?.trim() ? ` — "${comment.trim()}"` : ''}.`,
+            status: decision === 'approved' ? 'success' : decision === 'rejected' ? 'failed' : 'warning',
+            isSimulated: false,
+            durationMs: 0,
+          });
+          updatedItems.push(item);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('your own request')) {
+          skippedSelf.push(id);
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (updatedItems.length === 0 && skippedSelf.length > 0) {
+      res.status(403).json({
+        error: 'You cannot approve or reject your own requests. Ask another Admin to review them.',
+      });
+      return;
+    }
+
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.json({ updated: updatedItems, skippedSelf });
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/admin/requests/:id/comment', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const { text } = (req.body || {}) as { text?: string };
+    if (!text || !text.trim()) {
+      res.status(400).json({ error: 'Comment text is required.' });
+      return;
+    }
+    const profile = dbStore.getUserProfile(req.authUser!.uid);
+    const adminName = profile?.displayName || req.authUser!.name || 'Admin';
+    const updated = dbStore.addRequestComment(
+      ctx.workspaceId,
+      req.params.id,
+      { userId: req.authUser!.uid, name: adminName, role: 'Admin' },
+      text.slice(0, 2000)
+    );
+    emitWorkspaceEvent(ctx.workspaceId, 'requests');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.post('/api/admin/people', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const { name, email, password, role, department } = (req.body || {}) as {
+      name?: string;
+      email?: string;
+      password?: string;
+      role?: 'Admin' | 'Team';
+      department?: string;
+    };
+    if (!email || !email.includes('@')) {
+      res.status(400).json({ error: 'Valid email address is required.' });
+      return;
+    }
+    const normEmail = email.trim().toLowerCase();
+    let user = dbStore.findUserByEmail(normEmail);
+    if (!user) {
+      if (!password || password.length < 6) {
+        res.status(400).json({ error: 'Temporary password (at least 6 characters) is required for new users.' });
+        return;
+      }
+      const created = dbStore.createUser({
+        email: normEmail,
+        password,
+        displayName: name?.trim() || normEmail.split('@')[0],
+        authProvider: 'email',
+        emailVerified: true,
+      });
+      user = created.user;
+    }
+    const roleId: RoleId = role === 'Admin' ? 'Admin' : 'Member';
+    const existingMember = dbStore
+      .listWorkspaceMembers(ctx.workspaceId)
+      .find((m) => m.userId === user!.id);
+    if (existingMember) {
+      dbStore.updateMemberDetails(
+        ctx.workspaceId,
+        existingMember.id,
+        {
+          roleId,
+          department: department?.trim() || existingMember.department,
+          status: 'active',
+        },
+        req.authUser!.uid
+      );
+    } else {
+      dbStore.addWorkspaceMember({
+        workspaceId: ctx.workspaceId,
+        userId: user.id,
+        email: user.email,
+        name: name?.trim() || dbStore.getUserProfile(user.id)?.displayName || normEmail.split('@')[0],
+        roleId,
+        department: department?.trim() || 'Operations',
+      });
+    }
+    const adminProfile = dbStore.getUserProfile(req.authUser!.uid);
+    dbStore.addAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: req.authUser!.uid,
+      actorName: adminProfile?.displayName || 'Admin',
+      workflowId: 'people',
+      workflowTitle: 'Team Member Added',
+      eventType: 'MEMBER_ADDED',
+      summary: `${adminProfile?.displayName || 'Admin'} added ${normEmail} as ${role === 'Admin' ? 'Admin' : 'Team'}.`,
+      status: 'success',
+      isSimulated: false,
+      durationMs: 0,
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'members');
+    res.status(201).json({ added: true });
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.patch('/api/admin/people/:memberId', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const body = (req.body || {}) as {
+      role?: 'Admin' | 'Team';
+      department?: string;
+      status?: 'active' | 'suspended';
+    };
+    const roleId: RoleId | undefined =
+      body.role === 'Admin' ? 'Admin' : body.role === 'Team' ? 'Member' : undefined;
+    const updated = dbStore.updateMemberDetails(
+      ctx.workspaceId,
+      req.params.memberId,
+      {
+        ...(roleId ? { roleId } : {}),
+        ...(body.department !== undefined ? { department: body.department } : {}),
+        ...(body.status ? { status: body.status } : {}),
+      },
+      req.authUser!.uid
+    );
+    const adminProfile = dbStore.getUserProfile(req.authUser!.uid);
+    dbStore.addAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: req.authUser!.uid,
+      actorName: adminProfile?.displayName || 'Admin',
+      workflowId: 'people',
+      workflowTitle: 'Member Updated',
+      eventType: 'MEMBER_UPDATED',
+      summary: `${adminProfile?.displayName || 'Admin'} updated ${updated.name} (${updated.roleId === 'Admin' || updated.roleId === 'Owner' ? 'Admin' : 'Team'}, ${updated.status}).`,
+      status: 'success',
+      isSimulated: false,
+      durationMs: 0,
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'members');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.patch('/api/admin/team-permissions', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const updated = dbStore.updateTeamPermissions(ctx.workspaceId, req.body || {});
+    const adminProfile = dbStore.getUserProfile(req.authUser!.uid);
+    dbStore.addAuditLog({
+      workspaceId: ctx.workspaceId,
+      actorUserId: req.authUser!.uid,
+      actorName: adminProfile?.displayName || 'Admin',
+      workflowId: 'permissions',
+      workflowTitle: 'Team Permissions Updated',
+      eventType: 'PERMISSIONS_UPDATED',
+      summary: `${adminProfile?.displayName || 'Admin'} updated Team permissions.`,
+      status: 'success',
+      isSimulated: false,
+      durationMs: 0,
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'permissions');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.patch('/api/admin/workspace', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const body = (req.body || {}) as { name?: string; addDepartment?: string };
+    if (body.name && body.name.trim()) {
+      dbStore.updateWorkspace(ctx.workspaceId, { name: body.name.trim().slice(0, 120) });
+    }
+    if (body.addDepartment && body.addDepartment.trim()) {
+      dbStore.addDepartment(ctx.workspaceId, body.addDepartment.trim().slice(0, 80));
+    }
+    emitWorkspaceEvent(ctx.workspaceId, 'workspace');
+    res.json({ updated: true });
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.patch('/api/admin/tasks/:id', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const updated = dbStore.updateTask(ctx.workspaceId, req.params.id, req.body || {}, {
+      userId: req.authUser!.uid,
+      isAdmin: true,
+    });
+    triggerWorkspaceDashboardSync(ctx.workspaceId);
+    emitWorkspaceEvent(ctx.workspaceId, 'work');
+    res.json(updated);
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
+});
+
+app.patch('/api/admin/profile', requireAuth, (req: AuthedRequest, res: Response) => {
+  try {
+    const ctx = requireAdminPortal(req, res);
+    if (!ctx) return;
+    const body = (req.body || {}) as {
+      displayName?: string;
+      notifyApprovals?: boolean;
+    };
+    const updated = dbStore.updateUserProfile(req.authUser!.uid, {
+      ...(body.displayName !== undefined ? { displayName: body.displayName.trim().slice(0, 120) } : {}),
+      ...(typeof body.notifyApprovals === 'boolean' ? { notifyApprovals: body.notifyApprovals } : {}),
+    });
+    emitWorkspaceEvent(ctx.workspaceId, 'members');
+    res.json({ profile: updated });
+  } catch (err) {
+    sendRouteError(res, err, 400);
+  }
 });
 
 // 4. TENANT-ISOLATED WORKFLOWS, TASKS, DOCS, APPROVALS & CONVERSATIONS
@@ -1625,9 +2478,14 @@ app.post('/api/workspaces/:workspaceId/workflows', requireAuth, (req: AuthedRequ
 app.patch('/api/workspaces/:workspaceId/workflows/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'workflow.update');
-    const updated = dbStore.updateWorkflow(workspaceId, id, req.body || {});
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'workflow.update');
+    const isAdmin = perm.member.roleId === 'Owner' || perm.member.roleId === 'Admin';
+    const updated = dbStore.updateWorkflow(workspaceId, id, req.body || {}, {
+      userId: req.authUser!.uid,
+      isAdmin,
+    });
     triggerWorkspaceDashboardSync(workspaceId);
+    emitWorkspaceEvent(workspaceId, 'work');
     res.json(updated);
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -1637,9 +2495,11 @@ app.patch('/api/workspaces/:workspaceId/workflows/:id', requireAuth, (req: Authe
 app.delete('/api/workspaces/:workspaceId/workflows/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'workflow.delete');
-    dbStore.deleteWorkflow(workspaceId, id);
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'workflow.delete');
+    const isAdmin = perm.member.roleId === 'Owner' || perm.member.roleId === 'Admin';
+    dbStore.deleteWorkflow(workspaceId, id, { userId: req.authUser!.uid, isAdmin });
     triggerWorkspaceDashboardSync(workspaceId);
+    emitWorkspaceEvent(workspaceId, 'work');
     res.json({ deleted: true });
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -1813,9 +2673,15 @@ app.post('/api/workspaces/:workspaceId/tasks', requireAuth, (req: AuthedRequest,
 app.patch('/api/workspaces/:workspaceId/tasks/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'task.update');
-    const updated = dbStore.updateTask(workspaceId, id, req.body || {});
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'task.update');
+    const isAdmin = perm.member.roleId === 'Owner' || perm.member.roleId === 'Admin';
+    const updated = dbStore.updateTask(workspaceId, id, req.body || {}, {
+      userId: req.authUser!.uid,
+      isAdmin,
+      userName: perm.member.name,
+    });
     triggerWorkspaceDashboardSync(workspaceId);
+    emitWorkspaceEvent(workspaceId, 'work');
     res.json(updated);
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -1825,9 +2691,11 @@ app.patch('/api/workspaces/:workspaceId/tasks/:id', requireAuth, (req: AuthedReq
 app.delete('/api/workspaces/:workspaceId/tasks/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'task.update');
-    dbStore.deleteTask(workspaceId, id);
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'task.update');
+    const isAdmin = perm.member.roleId === 'Owner' || perm.member.roleId === 'Admin';
+    dbStore.deleteTask(workspaceId, id, { userId: req.authUser!.uid, isAdmin });
     triggerWorkspaceDashboardSync(workspaceId);
+    emitWorkspaceEvent(workspaceId, 'work');
     res.json({ deleted: true });
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -1896,8 +2764,10 @@ app.post('/api/workspaces/:workspaceId/documents', requireAuth, (req: AuthedRequ
 app.delete('/api/workspaces/:workspaceId/documents/:id', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'document.delete');
-    dbStore.deleteDocument(workspaceId, id);
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'document.delete');
+    const isAdmin = perm.member.roleId === 'Owner' || perm.member.roleId === 'Admin';
+    dbStore.deleteDocument(workspaceId, id, { userId: req.authUser!.uid, isAdmin });
+    emitWorkspaceEvent(workspaceId, 'knowledge');
     res.json({ deleted: true });
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -1907,7 +2777,11 @@ app.delete('/api/workspaces/:workspaceId/documents/:id', requireAuth, (req: Auth
 app.post('/api/workspaces/:workspaceId/approvals/:id/resolve', requireAuth, (req: AuthedRequest, res: Response) => {
   try {
     const { workspaceId, id } = req.params;
-    dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'approval.review');
+    const perm = dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'approval.review');
+    if (perm.member.roleId !== 'Owner' && perm.member.roleId !== 'Admin') {
+      res.status(403).json({ error: "You don't have access" });
+      return;
+    }
     const { decision, note } = req.body as {
       decision?: 'approved' | 'rejected' | 'changes_requested';
       note?: string;
@@ -1938,6 +2812,7 @@ app.post('/api/workspaces/:workspaceId/approvals/:id/resolve', requireAuth, (req
       durationMs: 120,
     });
     triggerWorkspaceDashboardSync(workspaceId);
+    emitWorkspaceEvent(workspaceId, 'requests');
     res.json(updated);
   } catch (err) {
     sendRouteError(res, err, 403);
@@ -2404,68 +3279,6 @@ app.post('/api/ai/command', requireAuth, async (req: AuthedRequest, res: Respons
   }
 });
 
-// 4b. Dedicated AI Workflow Generator (used by Workflows View & New Workflow Modal)
-app.post('/api/ai/generate-workflow', requireAuth, async (req: AuthedRequest, res: Response) => {
-  try {
-    const {
-      workspaceId,
-      prompt,
-      domain,
-      modelMode,
-      requireApproval,
-    } = req.body as {
-      workspaceId?: string;
-      prompt?: string;
-      domain?: string;
-      modelMode?: FreeModelMode;
-      requireApproval?: boolean;
-    };
-
-    if (typeof prompt !== 'string' || !prompt.trim()) {
-      res.status(400).json({ error: 'Please describe the workflow you want to generate.' });
-      return;
-    }
-
-    const activeDomain =
-      typeof domain === 'string' && domain.trim() ? domain.trim().slice(0, 80) : 'General Operations';
-    const selectedMode: FreeModelMode =
-      modelMode === 'fast' || modelMode === 'deep' ? modelMode : 'balanced';
-
-    let scopedDocs: IncomingDoc[] = [];
-    let teamMembers: { name: string; role: string; department: string }[] = [];
-
-    if (workspaceId && typeof workspaceId === 'string') {
-      dbStore.requireWorkspacePermission(req.authUser!.uid, workspaceId, 'workflow.create');
-      const wsData = dbStore.getWorkspaceData(workspaceId, req.authUser!.uid);
-      scopedDocs = wsData.documents.map((d) => ({
-        id: d.id,
-        title: d.title,
-        category: d.category,
-        content: d.content,
-      }));
-      teamMembers = wsData.members.map((m) => ({
-        name: m.name,
-        role: m.roleId,
-        department: m.department,
-      }));
-    }
-
-    const pyRes = await postJsonToPython('/api/py/ai/generate-workflow', {
-      prompt: prompt.trim(),
-      domain: activeDomain,
-      modelMode: selectedMode,
-      requireApproval: requireApproval !== false,
-      knowledgeDocs: scopedDocs,
-      teamMembers,
-    });
-    res.json(pyRes);
-  } catch (err) {
-    console.error('AI workflow generation error:', err);
-    const formatted = formatGeminiError(err);
-    res.status(formatted.status).json({ error: formatted.message });
-  }
-});
-
 // 5. Execute Approved Integration Action
 app.post('/api/integrations/execute', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
@@ -2679,9 +3492,19 @@ app.post('/api/ai/insight', requireAuth, async (req: AuthedRequest, res: Respons
 // --- Server Startup (Vite Dev Middleware or Static Production Build) ---
 async function startServer() {
   await dbStore.init();
-  ensureRolePortalSeeded();
+  const seeded = ensureRolePortalSeeded();
+  setInterval(() => {
+    const staleCount = dbStore.checkStalePendingRequests();
+    if (staleCount > 0 && seeded.workspaceId) {
+      emitWorkspaceEvent(seeded.workspaceId, 'notifications');
+    }
+  }, 5 * 60 * 1000);
   await startPythonBackend();
   startDashboardScheduler();
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

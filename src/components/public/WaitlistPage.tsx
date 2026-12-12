@@ -674,7 +674,7 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
           >
             <span>Early Access</span>
             <span aria-hidden="true">·</span>
-            <span>Enterprise Voice Automation</span>
+            <span>Team &amp; Admin Workspaces</span>
           </div>
 
           <h1
@@ -689,8 +689,8 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
               isLight ? 'text-[#525252]' : 'text-[#A3A3A3]'
             }`}
           >
-            Join the priority rollout for dedicated organization workspaces, voice-driven runbooks,
-            and human-in-the-loop governance.
+            Reserve priority access for separate Team and Admin dashboards, multi-type approval
+            requests, shared company knowledge, and full audit history.
           </p>
 
           {/* Waitlist Email Capture Form or Confirmed State */}
@@ -844,6 +844,34 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
               </div>
             </div>
           )}
+
+          {/* Unboxed Role Highlights */}
+          <div
+            className={`mt-10 pt-6 border-t divide-y text-xs ${
+              isLight
+                ? 'border-[#E5E5E5] divide-[#EAEAEA] text-[#525252]'
+                : 'border-white/10 divide-white/10 text-[#A3A3A3]'
+            }`}
+          >
+            <div className="pb-3.5 space-y-1">
+              <div className={isLight ? 'font-semibold text-[#111111]' : 'font-semibold text-white'}>
+                Team Dashboard (/team)
+              </div>
+              <p className="leading-relaxed">
+                Today view, personal tasks and multi-step workflows, 7 request types, shared work,
+                and company Knowledge.
+              </p>
+            </div>
+            <div className="pt-3.5 space-y-1">
+              <div className={isLight ? 'font-semibold text-[#111111]' : 'font-semibold text-white'}>
+                Admin Dashboard (/admin)
+              </div>
+              <p className="leading-relaxed">
+                Filtered Approvals inbox with bulk decisions, &gt;24h alerts, People permissions,
+                Reports, and Audit log.
+              </p>
+            </div>
+          </div>
         </main>
 
         {/* Bottom Row: Quiet Footer Links & Social Icons */}
@@ -912,7 +940,7 @@ export const WaitlistPage: React.FC<WaitlistPageProps> = ({
           {/* Top Quiet Label */}
           <div className="relative z-10 flex items-center justify-between text-xs text-white/60">
             <span className="font-mono tracking-tight">FLOWSTATE</span>
-            <span className="tabular-nums">2026 Release</span>
+            <span className="tabular-nums">Team &amp; Admin · 2026</span>
           </div>
 
           {/* Center Interactive 3D Logo */}

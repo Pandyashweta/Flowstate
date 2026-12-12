@@ -41,21 +41,21 @@ const INFO_MODAL_CONTENT: Record<
 > = {
   about: {
     kicker: 'Company · About FLOWSTATE',
-    title: 'Built for operations teams that move at the speed of speech.',
+    title: 'Two calm dashboards built on one source of truth.',
     subtitle:
-      'FLOWSTATE turns spoken and written operational decisions into structured, governed workflows backed by your own playbooks.',
+      'FLOWSTATE separates daily team execution from administrative oversight and approvals so nothing slips through chat threads.',
     sections: [
       {
         heading: 'Our Mission',
-        body: 'Operations, IT, and engineering leaders spend hours translating incidents and decisions into manual tickets, approvals, and status updates. FLOWSTATE eliminates that translation tax while keeping humans firmly in control of sensitive actions.',
+        body: 'Teams need a focused space to plan work, submit requests, and share playbooks without getting bogged down in oversight clutter. Admins need clear visibility and human-in-the-loop approval queues.',
       },
       {
         heading: 'Architecture Principles',
-        body: 'Every workspace is strictly tenant-isolated across Personal and Organization environments, with 5-tier role-based access control, grounded document retrieval (RAG), and immutable audit exports in CSV, JSON, and TXT formats.',
+        body: 'Dedicated /team and /admin experiences share one database with server-enforced access control, non-self-approvable requests, required rejection reasons, and exportable audit trails in CSV, JSON, and TXT formats.',
       },
       {
         heading: 'Availability',
-        body: 'FLOWSTATE is available globally as a browser-native progressive web application with dedicated enterprise rollout tracks opening through our early access waitlist.',
+        body: 'FLOWSTATE runs directly in the browser with dedicated company rollout tracks available through our early access waitlist.',
       },
     ],
     ctaLabel: 'Join Early Access Waitlist',
@@ -63,21 +63,21 @@ const INFO_MODAL_CONTENT: Record<
   },
   careers: {
     kicker: 'Company · Careers',
-    title: 'Build the operating system for voice-driven enterprise workflows.',
+    title: 'Build calmer operational software for modern teams.',
     subtitle:
-      'We are a small, high-craft team of systems engineers, product designers, and applied AI researchers.',
+      'We are a focused team of full-stack engineers, product designers, and systems builders.',
     sections: [
       {
         heading: 'Staff Full-Stack Systems Engineer - Remote / SF',
-        body: 'Architect multi-tenant workflow orchestration engines, low-latency voice pipelines, and verifiable RBAC governance rails.',
+        body: 'Architect real-time SSE synchronization, strict server-side RBAC enforcement, and reliable approval state engines.',
       },
       {
         heading: 'Senior Product Designer - Remote / NYC',
-        body: 'Craft calm, high-density enterprise interfaces, voice interaction patterns, and crisp spatial design systems across desktop and mobile.',
+        body: 'Craft calm, human-centered Team and Admin interfaces with accessible typography, dark mode, and clutter-free navigation.',
       },
       {
-        heading: 'Applied AI Engineer (RAG & Tool Calling) - Remote / London',
-        body: 'Improve retrieval precision, citation grounding, and structured tool execution over enterprise PDF, DOCX, and Markdown runbooks.',
+        heading: 'Operations Systems Engineer - Remote / London',
+        body: 'Build reporting pipelines, audit trail exports, and policy-backed knowledge base workflows for growing organizations.',
       },
     ],
     ctaLabel: 'Join Waitlist & Talent Network',
@@ -90,30 +90,30 @@ const INFO_MODAL_CONTENT: Record<
     sections: [
       {
         heading: 'Data Collection & Minimization',
-        body: 'We collect only the information required to operate your account, workspaces, and waitlist enrollment - such as your email address, workspace configuration, uploaded knowledge documents, and operational audit records.',
+        body: 'We collect only the information required to operate your account, company workspace, and waitlist enrollment - such as your email address, member role configuration, uploaded knowledge documents, and operational audit records.',
       },
       {
-        heading: 'Tenant Isolation & AI Grounding',
-        body: 'Uploaded runbooks and operational prompts are scoped strictly to your workspace ID and are never shared across organizations or used to train public foundation models.',
+        heading: 'Workspace Isolation',
+        body: 'Tasks, workflows, approval requests, and knowledge documents remain scoped strictly to your company workspace and are enforced server-side between Team and Admin roles.',
       },
       {
         heading: 'Export & Deletion Rights',
-        body: 'Workspace Owners can export audit trails anytime in CSV, JSON, or TXT formats and request full account or waitlist email deletion by contacting privacy@flowstate.ai.',
+        body: 'Authorized Admins can export audit trails anytime in CSV, JSON, or TXT formats and request full account or waitlist email deletion by contacting privacy@flowstate.ai.',
       },
     ],
   },
   terms: {
     kicker: 'Legal · Terms & Conditions',
-    title: 'Clear terms for personal and enterprise workspaces.',
+    title: 'Clear terms for Team and Admin workspaces.',
     subtitle: 'Effective November 2026 · Governing use of the FLOWSTATE platform.',
     sections: [
       {
         heading: 'Authorized Workspace Use',
-        body: 'You are responsible for managing member invitations, role assignments (Owner, Admin, Manager, Member, Viewer), and approval gates within your Organization workspaces.',
+        body: 'Workspace Admins manage member onboarding, Team vs Admin role assignments, and per-feature Team permissions across their organization.',
       },
       {
-        heading: 'Human-in-the-Loop Responsibility',
-        body: 'FLOWSTATE provides structured AI workflow proposals and explicit approval queues. Organization reviewers remain responsible for authorizing external integrations and production actions.',
+        heading: 'Human-Only Approval Responsibility',
+        body: 'FLOWSTATE locks submitted requests and sensitive workflows until an authorized human Admin explicitly approves, rejects with a reason, or requests changes.',
       },
       {
         heading: 'Service Availability & Support',
@@ -215,7 +215,7 @@ export const Footer: React.FC<FooterProps> = ({
                 Your next workflow starts in a few minutes.
               </h2>
               <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
-                Organize workflows, tasks, documents, and approvals in one calm workspace.
+                Separate Team execution and Admin approvals on one shared database — built for clarity and human oversight.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button

@@ -21,7 +21,98 @@ export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'blocked' | 'compl
 
 export type TriggerType = 'voice' | 'chat' | 'manual' | 'scheduled' | 'webhook';
 
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'changes_requested';
+export type RequestType =
+  | 'workflow'
+  | 'expense'
+  | 'purchase'
+  | 'time_off'
+  | 'access'
+  | 'document_signoff'
+  | 'other';
+
+export type RequestStatus =
+  | 'submitted'
+  | 'in_review'
+  | 'approved'
+  | 'rejected'
+  | 'changes_requested';
+
+export type ApprovalStatus = RequestStatus | 'pending';
+
+export interface RequestHistoryEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  note?: string;
+  createdAtMs: number;
+}
+
+export interface RequestCommentItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: 'Admin' | 'Team';
+  text: string;
+  createdAtMs: number;
+}
+
+export interface TeamPermissionsConfig {
+  canCreateWorkflows: boolean;
+  canCreateTasks: boolean;
+  canUploadKnowledge: boolean;
+  canSubmitWorkflowRequests: boolean;
+  canSubmitExpenseRequests: boolean;
+  canSubmitPurchaseRequests: boolean;
+  canSubmitTimeOffRequests: boolean;
+  canSubmitAccessRequests: boolean;
+  canSubmitDocumentSignoffRequests: boolean;
+  canSubmitOtherRequests: boolean;
+}
+
+export interface ApprovalRequestItem {
+  id: string;
+  workspaceId: string;
+  workflowId?: string;
+  type: RequestType;
+  customTypeTitle?: string;
+  title: string;
+  details: string;
+  department: string;
+  urgency: PriorityLevel;
+  dueDate?: string;
+  attachmentName?: string;
+  attachmentData?: string;
+  requestedByUserId: string;
+  requestedByName: string;
+  status: RequestStatus;
+  reviewedByUserId?: string;
+  reviewedByName?: string;
+  reviewerComment?: string;
+  decidedAtMs?: number;
+  history: RequestHistoryEntry[];
+  comments: RequestCommentItem[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type TeamNavPage = 'today' | 'my_work' | 'my_requests' | 'shared' | 'knowledge' | 'profile';
+export type AdminNavPage = 'overview' | 'approvals' | 'people' | 'all_work' | 'reports' | 'settings';
+
+export interface PortalPersonSummary {
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: 'Admin' | 'Team';
+  department: string;
+  status: 'active' | 'suspended';
+  openTasksCount: number;
+  overdueTasksCount: number;
+  pendingRequestsCount: number;
+  workloadStatus: 'balanced' | 'busy' | 'overloaded';
+  joinedAtMs: number;
+}
 
 export type IntegrationCategory =
   | 'email'
@@ -44,6 +135,7 @@ export type NavSection =
   | 'tasks'
   | 'knowledge_base'
   | 'approvals'
+  | 'my_requests'
   | 'analytics'
   | 'integrations'
   | 'settings';

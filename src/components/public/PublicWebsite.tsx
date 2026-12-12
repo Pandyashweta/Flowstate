@@ -9,23 +9,14 @@ import {
 import {
   ArrowRight,
   ArrowUpRight,
-  BarChart3,
   BookOpen,
   Check,
-  CheckCircle2,
-  CheckSquare,
   ChevronDown,
   Download,
-  Folder,
   GitBranch,
   Home,
+  Layers,
   Menu,
-  Mic,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -36,10 +27,8 @@ import { Footer } from './Footer';
 import {
   ARIXO_EASE,
   ARIXO_SNAPPY_SPRING,
-  CompactAudioVisualizer,
   MaskedHeadlineLine,
   ScrollReveal,
-  ScrollTiltFrame,
 } from './MotionPrimitives';
 
 interface PublicWebsiteProps {
@@ -55,144 +44,6 @@ type PublicSubPage =
   | { view: 'blog' }
   | { view: 'blog-post'; slug: string }
   | { view: 'contact' };
-
-type SidebarFilter = 'All' | 'Engineering' | 'Security' | 'Approvals';
-
-interface MockWorkflowItem {
-  id: string;
-  title: string;
-  meta: string;
-  statusLabel: string;
-  isLive?: boolean;
-  needsApproval?: boolean;
-  department: string;
-  citedDoc: string;
-  transcript: { time: string; line: string }[];
-  actions: { id: string; text: string }[];
-  checks: { label: string; value: string; percent: number }[];
-}
-
-const HERO_WORKFLOWS: MockWorkflowItem[] = [
-  {
-    id: 'wf-1',
-    title: 'Q4 Security Access Audit',
-    meta: 'Today · 9:00 AM · 5 participants',
-    statusLabel: 'Live',
-    isLive: true,
-    needsApproval: true,
-    department: 'Security',
-    citedDoc: 'Security_Runbook_2026.pdf',
-    transcript: [
-      { time: '0:04', line: 'Okay so the main thing we need to execute today is the Q4 access log audit...' },
-      { time: '0:18', line: 'Cross-check contractor credentials against Section 3 of the Security Runbook.' },
-      { time: '0:31', line: 'Assign remediation tasks to Engineering and pause key revocations for Owner review.' },
-      { time: '0:44', line: 'That works - lock that workflow and export the CSV audit receipt once approved.' },
-    ],
-    actions: [
-      { id: 'a1', text: 'Audit stale IAM tokens against Security_Runbook_2026.pdf' },
-      { id: 'a2', text: 'Assign Engineering remediation owner with SLA' },
-      { id: 'a3', text: 'Route production revocation to Owner Approvals Queue' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Cited', percent: 96 },
-      { label: 'Approval gate', value: 'Owner', percent: 90 },
-      { label: 'Audit export', value: 'CSV / JSON', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-2',
-    title: 'Weekly Standup - Engineering',
-    meta: 'Tomorrow · 10:00 AM · Engineering',
-    statusLabel: 'Scheduled',
-    needsApproval: true,
-    department: 'Engineering',
-    citedDoc: 'Release_Checklist_2026.docx',
-    transcript: [
-      { time: '0:03', line: 'Prepare the Friday deployment workflow and verify rollback owners.' },
-      { time: '0:16', line: 'Pull the release freeze criteria from Release_Checklist_2026.docx.' },
-      { time: '0:29', line: 'Hold production cutover until Admin approves the staging telemetry check.' },
-    ],
-    actions: [
-      { id: 'b1', text: 'Verify staging health metrics prior to release freeze' },
-      { id: 'b2', text: 'Assign on-call rollback lead in Engineering' },
-      { id: 'b3', text: 'Queue production sign-off for Workspace Admin' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Cited', percent: 92 },
-      { label: 'Approval gate', value: 'Admin', percent: 88 },
-      { label: 'Audit export', value: 'Ready', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-3',
-    title: 'Vendor Onboarding - Legal Gate',
-    meta: 'Yesterday · 2:30 PM · 62 min · 4 participants',
-    statusLabel: 'Done',
-    needsApproval: true,
-    department: 'Security',
-    citedDoc: 'Vendor_Procurement_SOP.pdf',
-    transcript: [
-      { time: '0:05', line: 'Start vendor onboarding for Meridian Infrastructure ahead of Monday.' },
-      { time: '0:19', line: 'Verify SOC2 Type II report and DPA terms from our procurement guide.' },
-      { time: '0:33', line: 'Route final contract sign-off to Legal and notify Finance when approved.' },
-    ],
-    actions: [
-      { id: 'c1', text: 'Check DPA clauses against Vendor_Procurement_SOP.pdf' },
-      { id: 'c2', text: 'Route MSA authorization to Legal Approvals Queue' },
-      { id: 'c3', text: 'Trigger Finance vendor portal setup after approval' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: '2 citations', percent: 100 },
-      { label: 'Approval gate', value: 'Approved', percent: 100 },
-      { label: 'Audit export', value: 'Archived', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-4',
-    title: 'P1 Incident Escalation Runbook',
-    meta: 'Mar 20 · 11:00 AM · 34 min · 7 participants',
-    statusLabel: 'Done',
-    department: 'Engineering',
-    citedDoc: 'Incident_Response_Playbook.pdf',
-    transcript: [
-      { time: '0:04', line: 'Escalate the EU webhook latency spike to P1 immediately.' },
-      { time: '0:17', line: 'Follow Section 4 of Incident_Response_Playbook.pdf and page on-call.' },
-      { time: '0:31', line: 'Draft customer status note for Manager approval and archive JSON log.' },
-    ],
-    actions: [
-      { id: 'd1', text: 'Page IT Operations on-call lead with latency trace' },
-      { id: 'd2', text: 'Publish customer status update after Manager sign-off' },
-      { id: 'd3', text: 'Export incident receipt to JSON audit trail' },
-    ],
-    checks: [
-      { label: 'Runbook grounding', value: 'Section 4', percent: 100 },
-      { label: 'Approval gate', value: 'Approved', percent: 100 },
-      { label: 'Audit export', value: 'Exported', percent: 100 },
-    ],
-  },
-  {
-    id: 'wf-5',
-    title: 'Quarterly SOC2 Evidence Export',
-    meta: 'Mar 19 · 3:00 PM · 28 min · 2 participants',
-    statusLabel: 'Done',
-    department: 'Security',
-    citedDoc: 'Audit_Checklist_Q4.txt',
-    transcript: [
-      { time: '0:04', line: 'Compile Q4 workflow approvals and role changes for our auditor.' },
-      { time: '0:19', line: 'Keep Personal workspace logs isolated and export Organization records only.' },
-    ],
-    actions: [
-      { id: 'e1', text: 'Scope export strictly to Organization workspace ID' },
-      { id: 'e2', text: 'Verify Owner and Admin approval signatures' },
-      { id: 'e3', text: 'Download CSV, JSON, and TXT compliance bundle' },
-    ],
-    checks: [
-      { label: 'Tenant isolation', value: 'Strict', percent: 100 },
-      { label: 'Approval gate', value: 'Verified', percent: 100 },
-      { label: 'Audit export', value: '3 formats', percent: 100 },
-    ],
-  },
-];
 
 interface TestimonialStory {
   id: string;
@@ -210,21 +61,21 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Ryan Choi',
       role: 'Head of Operations · Northstar Cloud',
       quote:
-        'I used to split my attention between leading incident calls and typing tickets afterward - and ended up doing both badly. Now I stay present and walk out with grounded workflows and clear owners.',
+        'Splitting daily execution in the Team dashboard from approvals in the Admin inbox stopped our reviewers from drowning in noise. Everyone knows what needs attention right now.',
     },
     {
       id: 't2',
       name: 'Marcus Kim',
       role: 'VP of Engineering · Kestrel Systems',
       quote:
-        'We did not realize how much operational context we were losing until we moved our runbooks into Flowstate. Half our decisions used to vanish in chat threads. Now every workflow ends with verified citations and clear ownership.',
+        'We moved our onboarding checklists and incident SOPs into Flowstate Knowledge. Every workflow has clear step owners, and shared workflows update live across the team.',
     },
     {
       id: 't3',
       name: 'Daniel Foster',
       role: 'Co-founder & COO · Veridian',
       quote:
-        'Before Flowstate, our operations reviews were a black box. Decisions happened verbally, nobody documented them, and two weeks later everything got relitigated. Now we run the command, approve the gate, and move on.',
+        'Before Flowstate, expense and access requests got buried in chat threads with no audit trail. Now Team members submit in seconds, and Admins approve or request changes with a clear reason.',
       videoImage: '/src/assets/images/waitlist_avatar_director_1795775956413.jpg',
       videoAlt: 'Daniel Foster, Co-founder and COO at Veridian',
     },
@@ -235,14 +86,14 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Sarah Reeves',
       role: 'Security Lead · Meridian Bio',
       quote:
-        'We used to end every audit prep with messy spreadsheets and ten Slack pings asking who approved what. With Flowstate, every Owner sign-off and runbook citation exports cleanly to CSV and JSON in seconds.',
+        'Nothing gets marked approved without an explicit human Admin click. Every approval, rejection reason, and change request is logged with timestamps and downloadable from Reports.',
     },
     {
       id: 't5',
       name: 'Ananya Rao',
       role: 'VP of Operations · Helios Logistics',
       quote:
-        'Having one account that separates my private Personal workspace from our multi-department Organization workspace changed how our leadership runs daily operations.',
+        'The Admin Overview surfaces requests waiting over 24 hours and overloaded teammates before deadlines slip.',
       videoImage: '/src/assets/images/waitlist_avatar_founder_1795775960980.jpg',
       videoAlt: 'Ananya Rao, VP of Operations at Helios Logistics',
     },
@@ -251,7 +102,7 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Tom Okafor',
       role: 'Staff Platform Lead · Vanguard Core',
       quote:
-        'Zero fake demo clutter when we launched our organization. We created our own departments, uploaded four PDF playbooks, and executed our first governed voice workflow inside five minutes.',
+        'Turning request permissions on or off per type takes one toggle in People settings, and self-serve signups always start safely in the Team dashboard.',
     },
   ],
   [
@@ -260,14 +111,14 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Nadia Petrov',
       role: 'Director of IT · Linden Labs',
       quote:
-        'Stand-ups, vendor reviews, access audits - every single one gets the same treatment. Voice capture, runbook grounding, Owner approval, exportable receipt. It saves us hours every week.',
+        'Access requests, purchases, time off, and workflow sign-offs all live in one Approvals inbox. Multi-select bulk approval saves our ops leads hours every week.',
     },
     {
       id: 't8',
       name: 'Mei Lin',
       role: 'Principal Systems Designer · Crestline',
       quote:
-        'Our distributed team used to constantly ask what policy applied or who owned the next step. Now everyone sees the exact cited runbook, task owners, and approval trail immediately.',
+        'My Today screen greets me with what is due now and what is still waiting on an Admin—no crowded dashboard tiles or guessing what changed.',
       videoImage: '/src/assets/images/waitlist_avatar_designer_1795775956238.jpg',
       videoAlt: 'Mei Lin, Principal Systems Designer at Crestline',
     },
@@ -276,7 +127,7 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Marcus Cole',
       role: 'Staff Engineer · Nordik Systems',
       quote:
-        'Installing Flowstate directly through the browser gave our ops leads instant voice command access across desktop and mobile without waiting on IT installers.',
+        'Real-time updates mean the moment someone submits a request in /team, it shows up in /admin without hitting refresh.',
     },
   ],
 ];
@@ -287,62 +138,87 @@ const EXTRA_TESTIMONIALS: TestimonialStory[] = [
     name: 'James Torres',
     role: 'Head of Product Ops · Aerohive',
     quote:
-      'Our async teammates across three time zones no longer ask what they missed. They get the structured workflow, cited playbooks, and approval state within seconds.',
+      'Team members see only their work and items shared with them, while Admins keep full cross-company visibility and workload balance.',
   },
   {
     id: 't11',
     name: 'Elena Morales',
     role: 'Operations Manager · Velvora',
     quote:
-      'Every sensitive action pauses cleanly in the Approvals Queue. We get the speed of AI orchestration with the rigor of human governance.',
+      'Rejections require a written reason so teammates know exactly what to fix before resubmitting.',
   },
   {
     id: 't12',
     name: 'Hannah Lindqvist',
     role: 'Chief of Staff · Lume Studio',
     quote:
-      'Cleanest operational software we have adopted all year. No clutter, strict role isolation, and real CSV and JSON audit exports.',
+      'Cleanest operational software we have adopted all year. No clutter, strict server-side permission checks, and clear weekly takeaways in Reports.',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'Can I use both Personal and Organization workspaces under one account?',
-    a: 'Yes - one account lets you keep a private Personal workspace while creating or joining multiple Organization workspaces with user-created departments and strict tenant isolation.',
+    q: 'Why does Flowstate have two separate dashboards (/team and /admin)?',
+    a: 'People doing the work need a calm space focused on Today, their own tasks, workflows, requests, and shared Knowledge. People monitoring operations need a dedicated Approvals inbox, workload view, member permissions, and Audit log.',
   },
   {
-    q: 'How does Flowstate ground workflows in my internal policies?',
-    a: 'Upload PDF, DOCX, or TXT playbooks into your workspace Knowledge Base. Our Python RAG backend extracts document text, retrieves relevant policy passages, and cites them directly inside every drafted workflow.',
+    q: 'What happens when someone creates a new account on their own?',
+    a: 'Self-registration always creates a Team account and routes directly to /team. Only an existing Admin can promote a member to Admin from the People page, and all role checks are enforced on the server.',
   },
   {
-    q: 'Do sensitive workflows run without human authorization?',
-    a: 'No - sensitive steps automatically pause inside the Approvals Queue so Owners, Admins, or Managers can review the full prompt, steps, and cited runbook before clicking Approve or Reject.',
+    q: 'What kinds of requests can Team members submit?',
+    a: 'Team members can submit workflow, expense, purchase, time off, access, document sign-off, or custom requests—complete with details, attachments, and due dates—and track Submitted, In review, Approved, Rejected, or Changes requested.',
   },
   {
-    q: 'How does the AI Command Center work?',
-    a: 'Powered by our Python AI backend, the Command Center turns natural-language or voice directives into structured workflows, tasks, and operational insights - using Gemini when configured or the built-in Python engine out of the box.',
+    q: 'Can anything be approved automatically or by the requester?',
+    a: 'Never. Items waiting on approval stay locked until an Admin decides, rejections require a written reason, Admins cannot approve their own requests, and direct Team API calls to admin endpoints return HTTP 403.',
   },
   {
-    q: 'Do new workspaces come filled with fake demo data, and can I export audit logs?',
-    a: 'Every new workspace starts completely clean with zero pre-made tasks or synthetic records. Authorized roles can export full audit histories anytime in CSV, JSON, or TXT formats from Settings or Analytics.',
+    q: 'How do updates stay synced between Team and Admin?',
+    a: 'Both dashboards read from one shared database and subscribe to live server-sent events, so new requests, bulk decisions, comments, and overdue (>24h) notifications appear automatically without refreshing.',
   },
 ];
 
 const HOW_IT_WORKS_STEPS = [
   {
     num: '1',
-    title: 'Create your workspace',
-    body: 'Add your team, upload the PDFs or docs you already rely on, and keep everything in one place.',
+    title: 'Team members run daily work in /team',
+    body: 'Track tasks due today, build workflows with step owners, share playbooks with teammates, and upload guides to Knowledge.',
   },
   {
     num: '2',
-    title: 'Break work into clear steps',
-    body: 'Write out a workflow, assign each step to a person, and share it with anyone who needs visibility.',
+    title: 'Submit any request for human sign-off',
+    body: 'Send workflow, expense, purchase, time off, access, document sign-off, or custom requests with details, attachments, and due dates.',
   },
   {
     num: '3',
-    title: 'Approve before anything goes out',
-    body: 'Important actions wait for a quick human sign-off, so nothing happens by surprise.',
+    title: 'Admins review and decide in /admin',
+    body: 'Filter the Approvals inbox, bulk-approve or reject with a required reason, spot >24h queues or overloaded staff, and audit every decision.',
+  },
+];
+
+const PORTAL_COMPARISON = [
+  {
+    label: 'Team Dashboard (/team)',
+    headline: 'Focused space for doing work',
+    summary: 'Calm, task-first layout tailored to individual contributors.',
+    items: [
+      'Today greeting showing tasks due today and requests waiting on an admin',
+      'My Work for personal tasks and multi-step workflows with step owners',
+      'My Requests across 7 request types with live status and admin comments',
+      'Shared with me, company Knowledge library, and Profile preferences',
+    ],
+  },
+  {
+    label: 'Admin Dashboard (/admin)',
+    headline: 'Clear oversight and fast decisions',
+    summary: 'Structured monitoring workspace enforced strictly on the server.',
+    items: [
+      'Overview highlighting pending decisions, >24h alerts, and overloaded teammates',
+      'Approvals inbox with multi-select Approve, Reject (reason required), and Request changes',
+      'People & All Work to manage members, roles, and per-type Team toggles',
+      'Reports with one-line chart takeaways plus a complete exportable Audit log',
+    ],
   },
 ];
 
@@ -361,12 +237,6 @@ function parseInitialSubPage(): PublicSubPage {
   return { view: 'home' };
 }
 
-function formatLiveElapsed(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
 export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   onSignIn,
   onRegister,
@@ -377,27 +247,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navScrolled, setNavScrolled] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
-
-  // Hero 3-Pane Interactive Workspace state
-  const [sidebarFilter, setSidebarFilter] = useState<SidebarFilter>('All');
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string>(HERO_WORKFLOWS[0].id);
-  const [heroSearch, setHeroSearch] = useState('');
-  const [liveSeconds, setLiveSeconds] = useState(47 * 60 + 12);
-  const [liveTranscriptHighlight, setLiveTranscriptHighlight] = useState(3);
-  const [completedActionIds, setCompletedActionIds] = useState<Record<string, boolean>>({
-    a1: true,
-    a2: true,
-    b1: true,
-    c1: true,
-    c2: true,
-    c3: true,
-    d1: true,
-    d2: true,
-    d3: true,
-    e1: true,
-    e2: true,
-    e3: true,
-  });
 
   // Testimonials video story modal + view more toggle
   const [activeStoryModal, setActiveStoryModal] = useState<TestimonialStory | null>(null);
@@ -414,21 +263,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   useMotionValueEvent(scrollY, 'change', (latest) => {
     setNavScrolled(latest > 24);
   });
-
-  // Live ticking timer + active transcript shimmer in hero mockup
-  useEffect(() => {
-    if (subPage.view !== 'home') return;
-    const secTimer = window.setInterval(() => {
-      setLiveSeconds((s) => s + 1);
-    }, 1000);
-    const lineTimer = window.setInterval(() => {
-      setLiveTranscriptHighlight((prev) => (prev + 1) % 4);
-    }, 3200);
-    return () => {
-      window.clearInterval(secTimer);
-      window.clearInterval(lineTimer);
-    };
-  }, [subPage.view]);
 
   const navigateSubPage = useCallback((next: PublicSubPage, pushHistory = true) => {
     setSubPage(next);
@@ -489,27 +323,6 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
     [subPage.view, navigateSubPage]
   );
 
-  const filteredHeroWorkflows = HERO_WORKFLOWS.filter((wf) => {
-    const matchesSidebar =
-      sidebarFilter === 'All'
-        ? true
-        : sidebarFilter === 'Approvals'
-        ? Boolean(wf.needsApproval)
-        : wf.department === sidebarFilter;
-    const q = heroSearch.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      wf.title.toLowerCase().includes(q) ||
-      wf.department.toLowerCase().includes(q) ||
-      wf.citedDoc.toLowerCase().includes(q);
-    return matchesSidebar && matchesQuery;
-  });
-
-  const activeWorkflow =
-    filteredHeroWorkflows.find((w) => w.id === selectedWorkflowId) ||
-    filteredHeroWorkflows[0] ||
-    HERO_WORKFLOWS[0];
-
   const filteredHomeBlogs =
     homeBlogCategory === 'All'
       ? BLOG_POSTS
@@ -523,6 +336,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const navItems = [
     { key: 'home', label: 'Home', icon: Home, action: () => navigateSubPage({ view: 'home' }), active: subPage.view === 'home' },
     { key: 'how', label: 'How it works', icon: GitBranch, action: () => navigateHomeSection('how-it-works'), active: false },
+    { key: 'dashboards', label: 'Dashboards', icon: Layers, action: () => navigateHomeSection('dashboards'), active: false },
     { key: 'waitlist', label: 'Waitlist', icon: Sparkles, action: onOpenWaitlist, active: false, externalArrow: true },
     {
       key: 'blog',
@@ -713,19 +527,21 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         {/* MAIN HOME PAGE - KINETIC ARIXO EDITORIAL ARCHITECTURE (PURE WHITE, BLACK FONT, BLACK DOT) */}
         {subPage.view === 'home' && (
           <main className="flex-1 bg-white text-black">
-            {/* 1. HERO SECTION - LEFT-ALIGNED MASKED REVEAL + SCROLL-TILT 3-PANE LIVING APP SCREEN */}
+            {/* 1. HERO SECTION */}
             <section className="pt-12 sm:pt-20 pb-16 sm:pb-24 px-6 sm:px-12">
               <div className="max-w-[1280px] mx-auto flex flex-col items-start gap-8">
                 {/* Left-Aligned Header Stack */}
                 <div className="flex flex-col items-start gap-5 max-w-[820px]">
-                  {/* Masked Line-by-Line Editorial Display Headline with Signature Black Dot */}
+                  <p className="text-xs font-mono uppercase tracking-[0.14em] text-neutral-500">
+                    Team &amp; Admin Portals · One Shared Database
+                  </p>
                   <h1
                     className="font-display font-medium tracking-[-0.045em] leading-[1.03] text-black [text-wrap:balance]"
                     style={{ fontSize: 'clamp(2.85rem, 6.2vw, 5.25rem)' }}
                   >
-                    <MaskedHeadlineLine delay={0.1}>Organize your</MaskedHeadlineLine>
+                    <MaskedHeadlineLine delay={0.1}>Run your team’s work.</MaskedHeadlineLine>
                     <MaskedHeadlineLine delay={0.19}>
-                      workflows and tasks<span className="text-black">.</span>
+                      Approve every request<span className="text-black">.</span>
                     </MaskedHeadlineLine>
                   </h1>
 
@@ -734,17 +550,17 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.65, delay: 0.28, ease: ARIXO_EASE }}
-                    className="text-base sm:text-[18px] text-neutral-600 font-normal leading-[1.55] max-w-[540px]"
+                    className="text-base sm:text-[18px] text-neutral-600 font-normal leading-[1.55] max-w-[580px]"
                   >
-                    Manage personal and professional tasks, structured workflows, knowledge base documents, and approvals in one clean dashboard.
+                    Team members organize tasks, workflows, shared knowledge, and requests in /team. Admins monitor workload, manage permissions, and make human-only approval decisions in /admin.
                   </motion.p>
 
-                  {/* CTA Buttons Row with Spring Tactility */}
+                  {/* CTA Buttons Row */}
                   <motion.div
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.65, delay: 0.36, ease: ARIXO_EASE }}
-                    className="flex flex-wrap items-center gap-2.5 pt-2"
+                    className="flex flex-wrap items-center gap-3 pt-2"
                   >
                     <motion.button
                       type="button"
@@ -754,9 +570,24 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       onClick={onRegister}
                       className="group inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-black hover:bg-neutral-800 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <span>Try Flowstate free</span>
+                      <span>Create Team account</span>
                       <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </motion.button>
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#F5F4F0] hover:bg-[#EAE8E3] text-black text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Sign in</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenWaitlist}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-3 text-neutral-600 hover:text-black text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Join waitlist</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
                     {false && (
                       <button
                         type="button"
@@ -769,315 +600,10 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     )}
                   </motion.div>
                 </div>
-
-                {/* FLOWSTATE MAIN DASHBOARD INTERACTIVE SHOWCASE */}
-                <ScrollTiltFrame className="w-full mt-4">
-                  <div className="w-full rounded-2xl border border-black/[0.09] bg-white shadow-[0_10px_30px_rgba(0,0,0,0.045),0_28px_84px_rgba(0,0,0,0.08)] overflow-hidden">
-                    {/* Browser Header Bar */}
-                    <div className="h-10 px-4 border-b border-[#E5E5E5] bg-[#FAFAFA] flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-black" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-neutral-300" />
-                        <span className="w-2.5 h-2.5 rounded-full bg-neutral-300" />
-                      </div>
-                      <div className="px-4 py-1 rounded-md bg-white border border-[#E5E5E5] text-[11px] font-mono text-neutral-500">
-                        app.flowstate.ai / overview
-                      </div>
-                      <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-neutral-500 tabular-nums">
-                        <CompactAudioVisualizer bars={4} height={10} active />
-                        <span>{formatLiveElapsed(liveSeconds)}</span>
-                      </div>
-                    </div>
-
-                    {/* Real Flowstate App Shell: Sidebar + TopBar + DashboardView */}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[540px] text-left">
-                      {/* Left Software Sidebar */}
-                      <aside className="hidden lg:flex lg:col-span-3 border-r border-[#E5E5E5] bg-[#FAFAFA] flex-col justify-between select-none">
-                        <div>
-                          {/* Workspace Header */}
-                          <div className="h-11 px-3 flex items-center justify-between border-b border-[#E5E5E5]">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <img
-                                src="/icons/favicon_io/apple-touch-icon.png"
-                                alt="FLOWSTATE"
-                                className="w-6 h-6 rounded-md object-cover shrink-0"
-                              />
-                              <span className="font-display font-semibold text-xs text-[#111111] truncate">
-                                Acme Operations
-                              </span>
-                            </div>
-                            <ChevronDown className="w-3.5 h-3.5 text-[#737373] shrink-0" />
-                          </div>
-
-                          {/* + New workflow */}
-                          <div className="p-2.5">
-                            <button
-                              type="button"
-                              onClick={onRegister}
-                              className="w-full flex items-center gap-2 rounded-md border border-[#E5E5E5] bg-white hover:bg-[#F5F5F5] text-[#111111] text-[11px] font-medium px-2.5 py-1.5 transition-colors cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5 text-[#525252]" />
-                              <span>New workflow</span>
-                            </button>
-                          </div>
-
-                          {/* Main Nav */}
-                          <nav className="px-2 space-y-0.5">
-                            {[
-                              { id: 'All', label: 'Home', icon: Home, active: sidebarFilter === 'All' },
-                              { id: 'Security', label: 'Workflows', icon: GitBranch, active: sidebarFilter === 'Security' },
-                              { id: 'Engineering', label: 'Tasks', icon: CheckSquare, active: sidebarFilter === 'Engineering' },
-                              { id: 'KB', label: 'Knowledge Base', icon: BookOpen, active: false },
-                              { id: 'Approvals', label: 'Approvals', icon: ShieldCheck, badge: 3, active: sidebarFilter === 'Approvals' },
-                              { id: 'Analytics', label: 'Analytics', icon: BarChart3, active: false },
-                            ].map((item) => {
-                              const NavIcon = item.icon;
-                              return (
-                                <button
-                                  key={item.label}
-                                  type="button"
-                                  onClick={() => {
-                                    if (item.id === 'All' || item.id === 'Security' || item.id === 'Engineering' || item.id === 'Approvals') {
-                                      setSidebarFilter(item.id);
-                                    }
-                                  }}
-                                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer ${
-                                    item.active
-                                      ? 'bg-[#ECECEC] text-[#111111] font-semibold'
-                                      : 'text-[#525252] hover:bg-[#F2F2F2] font-medium'
-                                  }`}
-                                >
-                                  <NavIcon className={`w-3.5 h-3.5 shrink-0 ${item.active ? 'text-[#111111]' : 'text-[#737373]'}`} />
-                                  <span className="truncate flex-1 text-left">{item.label}</span>
-                                  {item.badge !== undefined && (
-                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-full bg-[#111111] text-white tabular-nums font-semibold leading-none">
-                                      {item.badge}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </nav>
-
-                          {/* Departments */}
-                          <div className="px-2 mt-4">
-                            <div className="px-2 mb-1 text-[10px] font-semibold text-[#A3A3A3] uppercase tracking-wider">
-                              Departments
-                            </div>
-                            <div className="space-y-0.5">
-                              {['Customer Support', 'IT Operations', 'Billing & Finance'].map((dept) => (
-                                <div
-                                  key={dept}
-                                  className="flex items-center gap-2 px-2.5 py-1 rounded-md text-[11px] text-[#525252]"
-                                >
-                                  <Folder className="w-3.5 h-3.5 text-[#737373] shrink-0" />
-                                  <span className="truncate">{dept}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Bottom Settings + Role Pill */}
-                        <div>
-                          <div className="border-t border-[#E5E5E5] px-2 py-1.5">
-                            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] text-[#525252] font-medium">
-                              <Settings className="w-3.5 h-3.5 text-[#737373]" />
-                              <span>Settings</span>
-                            </div>
-                          </div>
-                          <div className="px-3 pb-2.5 pt-1.5 border-t border-[#E5E5E5] flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2F2F2] text-[10px] font-medium text-[#525252]">
-                              <span>Business</span>
-                              <span className="text-[#A3A3A3]">· Owner</span>
-                            </span>
-                          </div>
-                        </div>
-                      </aside>
-
-                      {/* Right Software Main Content (TopBar + DashboardView) */}
-                      <div className="lg:col-span-9 bg-[#FAFAFA] flex flex-col">
-                        {/* Software TopBar */}
-                        <div className="h-11 px-4 border-b border-[#E5E5E5] bg-white flex items-center justify-between gap-3">
-                          <span className="font-display font-semibold text-xs text-[#111111]">
-                            Home
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E5E5E5] bg-[#FAFAFA] text-[11px] text-[#737373] w-44">
-                              <Search className="w-3 h-3 shrink-0" />
-                              <input
-                                type="text"
-                                value={heroSearch}
-                                onChange={(e) => setHeroSearch(e.target.value)}
-                                aria-label="Search demo workflows"
-                                placeholder="Search workflows..."
-                                className="bg-transparent text-[11px] text-[#111111] placeholder:text-[#737373] focus:outline-none w-full"
-                              />
-                            </div>
-                            <div className="w-6 h-6 rounded-full bg-[#111111] text-white text-[10px] font-bold flex items-center justify-center">
-                              AO
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Dashboard Body */}
-                        <div className="p-4 sm:p-5 space-y-4 flex-1">
-                          {/* Workspace Header */}
-                          <div className="rounded-xl border border-[#E5E5E5] bg-white p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                            <div>
-                              <h3 className="font-display text-sm sm:text-base font-bold text-[#111111]">
-                                Welcome back, Alex
-                              </h3>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={onRegister}
-                                className="px-3 py-1.5 rounded-lg bg-[#111111] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>New Workflow</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* 4 KPI Metric Cards */}
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                            {[
-                              { label: 'Active Workflows', value: '5', note: '3 running now' },
-                              { label: 'Open Tasks', value: '12', note: '4 due today' },
-                              { label: 'Pending Approvals', value: '3', note: 'Owner gate' },
-                              { label: 'Success Rate', value: '96%', note: 'Last 30 days' },
-                            ].map((kpi) => (
-                              <div
-                                key={kpi.label}
-                                className="rounded-xl border border-[#E5E5E5] bg-white p-3"
-                              >
-                                <div className="text-[10px] text-[#737373] font-medium">
-                                  {kpi.label}
-                                </div>
-                                <div className="font-display text-lg font-bold text-[#111111] tabular-nums mt-0.5">
-                                  {kpi.value}
-                                </div>
-                                <div className="text-[10px] text-[#737373] font-mono mt-0.5">
-                                  {kpi.note}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Workflows & Approvals Split */}
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                            {/* Active Workflows List */}
-                            <div className="md:col-span-7 rounded-xl border border-[#E5E5E5] bg-white p-3.5 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="font-display text-xs font-semibold text-[#111111]">
-                                  Recent Workflows
-                                </span>
-                                <span className="text-[10px] font-mono text-[#737373]">
-                                  {filteredHeroWorkflows.length} shown
-                                </span>
-                              </div>
-                              <div className="space-y-1">
-                                {filteredHeroWorkflows.slice(0, 4).map((wf) => {
-                                  const selected = wf.id === activeWorkflow.id;
-                                  return (
-                                    <button
-                                      key={wf.id}
-                                      type="button"
-                                      onClick={() => setSelectedWorkflowId(wf.id)}
-                                      className={`w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                        selected
-                                          ? 'bg-[#F4F4F4] border border-black/[0.08]'
-                                          : 'hover:bg-[#FAFAFA]'
-                                      }`}
-                                    >
-                                      <div className="min-w-0">
-                                        <div className="text-[11px] font-semibold text-[#111111] truncate">
-                                          {wf.title}
-                                        </div>
-                                        <div className="text-[10px] text-[#737373] truncate">
-                                          {wf.department} · {wf.citedDoc}
-                                        </div>
-                                      </div>
-                                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F2F2F2] text-[#111111] shrink-0">
-                                        {wf.statusLabel}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Action Items / Approvals */}
-                            <div className="md:col-span-5 rounded-xl border border-[#E5E5E5] bg-white p-3.5 flex flex-col justify-between gap-2.5">
-                              <div>
-                                <div className="flex items-center justify-between mb-2">
-                                  <span className="font-display text-xs font-semibold text-[#111111]">
-                                    Action Items &amp; Approvals
-                                  </span>
-                                  <span className="text-[10px] font-mono text-[#737373]">
-                                    {activeWorkflow.department}
-                                  </span>
-                                </div>
-                                <div className="space-y-1">
-                                  {activeWorkflow.actions.map((act) => {
-                                    const checked = Boolean(completedActionIds[act.id]);
-                                    return (
-                                      <button
-                                        key={act.id}
-                                        type="button"
-                                        onClick={() =>
-                                          setCompletedActionIds((prev) => ({
-                                            ...prev,
-                                            [act.id]: !prev[act.id],
-                                          }))
-                                        }
-                                        className="w-full text-left flex items-center gap-2 py-1 px-1 rounded hover:bg-[#FAFAFA] cursor-pointer"
-                                      >
-                                        <span
-                                          className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
-                                            checked ? 'bg-black border-black text-white' : 'bg-white border-neutral-300'
-                                          }`}
-                                        >
-                                          {checked && <Check className="w-2.5 h-2.5" />}
-                                        </span>
-                                        <span
-                                          className={`text-[11px] truncate ${
-                                            checked ? 'text-neutral-400 line-through' : 'text-[#111111]'
-                                          }`}
-                                        >
-                                          {act.text}
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-
-                              <div className="pt-2 border-t border-[#E5E5E5] flex items-center justify-between text-[10px]">
-                                <span className="text-[#737373] font-mono">
-                                  Tasks · Workflows · Audit
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={onRegister}
-                                  className="font-semibold text-[#111111] hover:underline cursor-pointer"
-                                >
-                                  Open workspace →
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </ScrollTiltFrame>
               </div>
             </section>
 
-            {/* 2. HOW IT WORKS - CALM EDITORIAL LIST (NO BOXES, NO ICON BADGES) */}
+            {/* 2. HOW IT WORKS - CALM EDITORIAL LIST */}
             <section
               id="how-it-works"
               className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
@@ -1090,8 +616,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   >
                     How it works.
                   </h2>
-                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-[34ch]">
-                    Three simple habits that keep your team on the same page without extra meetings.
+                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-[36ch]">
+                    Clear roles and live request routing keep teammates moving without bottlenecks or surprise approvals.
                   </p>
                 </ScrollReveal>
 
@@ -1109,12 +635,110 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-black">
                           {step.title}
                         </h3>
-                        <p className="text-[15px] text-neutral-600 leading-relaxed max-w-[52ch]">
+                        <p className="text-[15px] text-neutral-600 leading-relaxed max-w-[54ch]">
                           {step.body}
                         </p>
                       </div>
                     </ScrollReveal>
                   ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 3. TWO DEDICATED DASHBOARDS (UNBOXED SOFT-SURFACE COMPARISON) */}
+            <section
+              id="dashboards"
+              className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-[#F8F7F4]"
+            >
+              <div className="max-w-[1280px] mx-auto space-y-12">
+                <ScrollReveal className="max-w-2xl space-y-3">
+                  <p className="text-xs font-mono uppercase tracking-[0.14em] text-neutral-500">
+                    Two separate experiences
+                  </p>
+                  <h2
+                    className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
+                    style={{ fontSize: 'clamp(2.1rem, 3.8vw, 3.1rem)' }}
+                  >
+                    One place to do the work. One place to review it.
+                  </h2>
+                  <p className="text-base text-neutral-600 leading-relaxed">
+                    Permissions are enforced server-side on every route, not just hidden in menus.
+                  </p>
+                </ScrollReveal>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 pt-4 border-t border-black/[0.08]">
+                  {PORTAL_COMPARISON.map((portal) => (
+                    <ScrollReveal key={portal.label} className="space-y-5">
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-mono uppercase tracking-[0.12em] text-[#2563EB] font-semibold">
+                          {portal.label}
+                        </div>
+                        <h3 className="font-display text-2xl font-medium tracking-[-0.025em] text-black">
+                          {portal.headline}
+                        </h3>
+                        <p className="text-sm text-neutral-600">{portal.summary}</p>
+                      </div>
+
+                      <ul className="divide-y divide-black/[0.07]">
+                        {portal.items.map((item) => (
+                          <li key={item} className="py-3 flex items-start gap-3 text-sm text-neutral-800">
+                            <Check className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </ScrollReveal>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 4. FAQ ACCORDION */}
+            <section
+              id="faq"
+              className="py-20 sm:py-24 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
+            >
+              <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+                <ScrollReveal className="lg:col-span-5 space-y-3">
+                  <h2
+                    className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
+                    style={{ fontSize: 'clamp(2rem, 3.6vw, 2.85rem)' }}
+                  >
+                    Common questions.
+                  </h2>
+                  <p className="text-sm sm:text-base text-neutral-600 leading-relaxed max-w-[34ch]">
+                    How roles, approvals, and live syncing stay simple for both Team and Admin users.
+                  </p>
+                </ScrollReveal>
+
+                <div className="lg:col-span-7 divide-y divide-black/[0.08]">
+                  {FAQ_ITEMS.map((item, idx) => {
+                    const isOpen = openFaqIndex === idx;
+                    return (
+                      <div key={item.q} className="py-5 first:pt-0 last:pb-0">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                          aria-expanded={isOpen}
+                          className="w-full flex items-center justify-between gap-4 text-left cursor-pointer group"
+                        >
+                          <span className="font-display text-base sm:text-lg font-medium tracking-[-0.015em] text-black group-hover:text-neutral-700 transition-colors">
+                            {item.q}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-neutral-500 shrink-0 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180 text-black' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <p className="mt-3 text-sm text-neutral-600 leading-relaxed max-w-[60ch]">
+                            {item.a}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>

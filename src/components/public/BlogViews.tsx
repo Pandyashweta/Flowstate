@@ -111,7 +111,7 @@ export const BlogArchiveView: React.FC<BlogArchiveViewProps> = ({
               transition={{ duration: 0.55, delay: 0.14, ease: ARIXO_EASE }}
               className="text-base sm:text-lg text-neutral-600 leading-relaxed max-w-xl"
             >
-              Practical ideas on voice-driven automation, grounded RAG runbooks, approval governance, and building calmer systems for growing companies.
+              Practical ideas on team operations, human-only approval gates, shared knowledge playbooks, and building calmer systems for growing companies.
             </motion.p>
           </div>
 
@@ -381,7 +381,7 @@ export const BlogArticleView: React.FC<BlogArticleViewProps> = ({
                 Put this workflow into practice.
               </h3>
               <p className="text-xs sm:text-sm text-neutral-300 max-w-md leading-relaxed">
-                Create a clean FLOWSTATE workspace and test voice commands, RAG runbooks, and approval gates in two minutes.
+                Create a FLOWSTATE account and try the Team and Admin dashboards with live request routing, shared workflows, and audit history.
               </p>
             </div>
             <button
