@@ -10,9 +10,12 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  Check,
+  ChevronDown,
   Download,
   GitBranch,
   Home,
+  Layers,
   Menu,
   Sparkles,
   X,
@@ -58,21 +61,21 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Ryan Choi',
       role: 'Head of Operations · Northstar Cloud',
       quote:
-        'I used to split my attention between leading incident calls and typing tickets afterward - and ended up doing both badly. Now I stay present and walk out with grounded workflows and clear owners.',
+        'Splitting daily execution in the Team dashboard from approvals in the Admin inbox stopped our reviewers from drowning in noise. Everyone knows what needs attention right now.',
     },
     {
       id: 't2',
       name: 'Marcus Kim',
       role: 'VP of Engineering · Kestrel Systems',
       quote:
-        'We did not realize how much operational context we were losing until we moved our runbooks into Flowstate. Half our decisions used to vanish in chat threads. Now every workflow ends with verified citations and clear ownership.',
+        'We moved our onboarding checklists and incident SOPs into Flowstate Knowledge. Every workflow has clear step owners, and shared workflows update live across the team.',
     },
     {
       id: 't3',
       name: 'Daniel Foster',
       role: 'Co-founder & COO · Veridian',
       quote:
-        'Before Flowstate, our operations reviews were a black box. Decisions happened verbally, nobody documented them, and two weeks later everything got relitigated. Now we run the command, approve the gate, and move on.',
+        'Before Flowstate, expense and access requests got buried in chat threads with no audit trail. Now Team members submit in seconds, and Admins approve or request changes with a clear reason.',
       videoImage: '/src/assets/images/waitlist_avatar_director_1795775956413.jpg',
       videoAlt: 'Daniel Foster, Co-founder and COO at Veridian',
     },
@@ -83,14 +86,14 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Sarah Reeves',
       role: 'Security Lead · Meridian Bio',
       quote:
-        'We used to end every audit prep with messy spreadsheets and ten Slack pings asking who approved what. With Flowstate, every Owner sign-off and runbook citation exports cleanly to CSV and JSON in seconds.',
+        'Nothing gets marked approved without an explicit human Admin click. Every approval, rejection reason, and change request is logged with timestamps and downloadable from Reports.',
     },
     {
       id: 't5',
       name: 'Ananya Rao',
       role: 'VP of Operations · Helios Logistics',
       quote:
-        'Having one account that separates my private Personal workspace from our multi-department Organization workspace changed how our leadership runs daily operations.',
+        'The Admin Overview surfaces requests waiting over 24 hours and overloaded teammates before deadlines slip.',
       videoImage: '/src/assets/images/waitlist_avatar_founder_1795775960980.jpg',
       videoAlt: 'Ananya Rao, VP of Operations at Helios Logistics',
     },
@@ -99,7 +102,7 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Tom Okafor',
       role: 'Staff Platform Lead · Vanguard Core',
       quote:
-        'Zero fake demo clutter when we launched our organization. We created our own departments, uploaded four PDF playbooks, and executed our first governed voice workflow inside five minutes.',
+        'Turning request permissions on or off per type takes one toggle in People settings, and self-serve signups always start safely in the Team dashboard.',
     },
   ],
   [
@@ -108,14 +111,14 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Nadia Petrov',
       role: 'Director of IT · Linden Labs',
       quote:
-        'Stand-ups, vendor reviews, access audits - every single one gets the same treatment. Voice capture, runbook grounding, Owner approval, exportable receipt. It saves us hours every week.',
+        'Access requests, purchases, time off, and workflow sign-offs all live in one Approvals inbox. Multi-select bulk approval saves our ops leads hours every week.',
     },
     {
       id: 't8',
       name: 'Mei Lin',
       role: 'Principal Systems Designer · Crestline',
       quote:
-        'Our distributed team used to constantly ask what policy applied or who owned the next step. Now everyone sees the exact cited runbook, task owners, and approval trail immediately.',
+        'My Today screen greets me with what is due now and what is still waiting on an Admin—no crowded dashboard tiles or guessing what changed.',
       videoImage: '/src/assets/images/waitlist_avatar_designer_1795775956238.jpg',
       videoAlt: 'Mei Lin, Principal Systems Designer at Crestline',
     },
@@ -124,7 +127,7 @@ const TESTIMONIAL_COLUMNS: TestimonialStory[][] = [
       name: 'Marcus Cole',
       role: 'Staff Engineer · Nordik Systems',
       quote:
-        'Installing Flowstate directly through the browser gave our ops leads instant voice command access across desktop and mobile without waiting on IT installers.',
+        'Real-time updates mean the moment someone submits a request in /team, it shows up in /admin without hitting refresh.',
     },
   ],
 ];
@@ -135,62 +138,87 @@ const EXTRA_TESTIMONIALS: TestimonialStory[] = [
     name: 'James Torres',
     role: 'Head of Product Ops · Aerohive',
     quote:
-      'Our async teammates across three time zones no longer ask what they missed. They get the structured workflow, cited playbooks, and approval state within seconds.',
+      'Team members see only their work and items shared with them, while Admins keep full cross-company visibility and workload balance.',
   },
   {
     id: 't11',
     name: 'Elena Morales',
     role: 'Operations Manager · Velvora',
     quote:
-      'Every sensitive action pauses cleanly in the Approvals Queue. We get the speed of AI orchestration with the rigor of human governance.',
+      'Rejections require a written reason so teammates know exactly what to fix before resubmitting.',
   },
   {
     id: 't12',
     name: 'Hannah Lindqvist',
     role: 'Chief of Staff · Lume Studio',
     quote:
-      'Cleanest operational software we have adopted all year. No clutter, strict role isolation, and real CSV and JSON audit exports.',
+      'Cleanest operational software we have adopted all year. No clutter, strict server-side permission checks, and clear weekly takeaways in Reports.',
   },
 ];
 
 const FAQ_ITEMS = [
   {
-    q: 'Can I use both Personal and Organization workspaces under one account?',
-    a: 'Yes - one account lets you keep a private Personal workspace while creating or joining multiple Organization workspaces with user-created departments and strict tenant isolation.',
+    q: 'Why does Flowstate have two separate dashboards (/team and /admin)?',
+    a: 'People doing the work need a calm space focused on Today, their own tasks, workflows, requests, and shared Knowledge. People monitoring operations need a dedicated Approvals inbox, workload view, member permissions, and Audit log.',
   },
   {
-    q: 'How does Flowstate ground workflows in my internal policies?',
-    a: 'Upload PDF, DOCX, or TXT playbooks into your workspace Knowledge Base. Our Python RAG backend extracts document text, retrieves relevant policy passages, and cites them directly inside every drafted workflow.',
+    q: 'What happens when someone creates a new account on their own?',
+    a: 'Self-registration always creates a Team account and routes directly to /team. Only an existing Admin can promote a member to Admin from the People page, and all role checks are enforced on the server.',
   },
   {
-    q: 'Do sensitive workflows run without human authorization?',
-    a: 'No - sensitive steps automatically pause inside the Approvals Queue so Owners, Admins, or Managers can review the full prompt, steps, and cited runbook before clicking Approve or Reject.',
+    q: 'What kinds of requests can Team members submit?',
+    a: 'Team members can submit workflow, expense, purchase, time off, access, document sign-off, or custom requests—complete with details, attachments, and due dates—and track Submitted, In review, Approved, Rejected, or Changes requested.',
   },
   {
-    q: 'How do Team and Admin dashboards work together?',
-    a: 'Team members organize their daily work, build workflows with step owners, and submit requests of any type. Admins review, bulk-decide, monitor workload, and audit every decision from one shared database.',
+    q: 'Can anything be approved automatically or by the requester?',
+    a: 'Never. Items waiting on approval stay locked until an Admin decides, rejections require a written reason, Admins cannot approve their own requests, and direct Team API calls to admin endpoints return HTTP 403.',
   },
   {
-    q: 'Do new workspaces come filled with fake demo data, and can I export audit logs?',
-    a: 'Every new workspace starts completely clean with zero pre-made tasks or synthetic records. Authorized roles can export full audit histories anytime in CSV, JSON, or TXT formats from Settings or Analytics.',
+    q: 'How do updates stay synced between Team and Admin?',
+    a: 'Both dashboards read from one shared database and subscribe to live server-sent events, so new requests, bulk decisions, comments, and overdue (>24h) notifications appear automatically without refreshing.',
   },
 ];
 
 const HOW_IT_WORKS_STEPS = [
   {
     num: '1',
-    title: 'Create your workspace',
-    body: 'Add your team, upload the PDFs or docs you already rely on, and keep everything in one place.',
+    title: 'Team members run daily work in /team',
+    body: 'Track tasks due today, build workflows with step owners, share playbooks with teammates, and upload guides to Knowledge.',
   },
   {
     num: '2',
-    title: 'Break work into clear steps',
-    body: 'Write out a workflow, assign each step to a person, and share it with anyone who needs visibility.',
+    title: 'Submit any request for human sign-off',
+    body: 'Send workflow, expense, purchase, time off, access, document sign-off, or custom requests with details, attachments, and due dates.',
   },
   {
     num: '3',
-    title: 'Approve before anything goes out',
-    body: 'Important actions wait for a quick human sign-off, so nothing happens by surprise.',
+    title: 'Admins review and decide in /admin',
+    body: 'Filter the Approvals inbox, bulk-approve or reject with a required reason, spot >24h queues or overloaded staff, and audit every decision.',
+  },
+];
+
+const PORTAL_COMPARISON = [
+  {
+    label: 'Team Dashboard (/team)',
+    headline: 'Focused space for doing work',
+    summary: 'Calm, task-first layout tailored to individual contributors.',
+    items: [
+      'Today greeting showing tasks due today and requests waiting on an admin',
+      'My Work for personal tasks and multi-step workflows with step owners',
+      'My Requests across 7 request types with live status and admin comments',
+      'Shared with me, company Knowledge library, and Profile preferences',
+    ],
+  },
+  {
+    label: 'Admin Dashboard (/admin)',
+    headline: 'Clear oversight and fast decisions',
+    summary: 'Structured monitoring workspace enforced strictly on the server.',
+    items: [
+      'Overview highlighting pending decisions, >24h alerts, and overloaded teammates',
+      'Approvals inbox with multi-select Approve, Reject (reason required), and Request changes',
+      'People & All Work to manage members, roles, and per-type Team toggles',
+      'Reports with one-line chart takeaways plus a complete exportable Audit log',
+    ],
   },
 ];
 
@@ -308,6 +336,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const navItems = [
     { key: 'home', label: 'Home', icon: Home, action: () => navigateSubPage({ view: 'home' }), active: subPage.view === 'home' },
     { key: 'how', label: 'How it works', icon: GitBranch, action: () => navigateHomeSection('how-it-works'), active: false },
+    { key: 'dashboards', label: 'Dashboards', icon: Layers, action: () => navigateHomeSection('dashboards'), active: false },
     { key: 'waitlist', label: 'Waitlist', icon: Sparkles, action: onOpenWaitlist, active: false, externalArrow: true },
     {
       key: 'blog',
@@ -498,19 +527,21 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
         {/* MAIN HOME PAGE - KINETIC ARIXO EDITORIAL ARCHITECTURE (PURE WHITE, BLACK FONT, BLACK DOT) */}
         {subPage.view === 'home' && (
           <main className="flex-1 bg-white text-black">
-            {/* 1. HERO SECTION - LEFT-ALIGNED MASKED REVEAL + SCROLL-TILT 3-PANE LIVING APP SCREEN */}
+            {/* 1. HERO SECTION */}
             <section className="pt-12 sm:pt-20 pb-16 sm:pb-24 px-6 sm:px-12">
               <div className="max-w-[1280px] mx-auto flex flex-col items-start gap-8">
                 {/* Left-Aligned Header Stack */}
                 <div className="flex flex-col items-start gap-5 max-w-[820px]">
-                  {/* Masked Line-by-Line Editorial Display Headline with Signature Black Dot */}
+                  <p className="text-xs font-mono uppercase tracking-[0.14em] text-neutral-500">
+                    Team &amp; Admin Portals · One Shared Database
+                  </p>
                   <h1
                     className="font-display font-medium tracking-[-0.045em] leading-[1.03] text-black [text-wrap:balance]"
                     style={{ fontSize: 'clamp(2.85rem, 6.2vw, 5.25rem)' }}
                   >
-                    <MaskedHeadlineLine delay={0.1}>Organize your</MaskedHeadlineLine>
+                    <MaskedHeadlineLine delay={0.1}>Run your team’s work.</MaskedHeadlineLine>
                     <MaskedHeadlineLine delay={0.19}>
-                      workflows and tasks<span className="text-black">.</span>
+                      Approve every request<span className="text-black">.</span>
                     </MaskedHeadlineLine>
                   </h1>
 
@@ -519,17 +550,17 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.65, delay: 0.28, ease: ARIXO_EASE }}
-                    className="text-base sm:text-[18px] text-neutral-600 font-normal leading-[1.55] max-w-[540px]"
+                    className="text-base sm:text-[18px] text-neutral-600 font-normal leading-[1.55] max-w-[580px]"
                   >
-                    Manage personal and professional tasks, structured workflows, knowledge base documents, and approvals in one clean dashboard.
+                    Team members organize tasks, workflows, shared knowledge, and requests in /team. Admins monitor workload, manage permissions, and make human-only approval decisions in /admin.
                   </motion.p>
 
-                  {/* CTA Buttons Row with Spring Tactility */}
+                  {/* CTA Buttons Row */}
                   <motion.div
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.65, delay: 0.36, ease: ARIXO_EASE }}
-                    className="flex flex-wrap items-center gap-2.5 pt-2"
+                    className="flex flex-wrap items-center gap-3 pt-2"
                   >
                     <motion.button
                       type="button"
@@ -539,9 +570,24 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                       onClick={onRegister}
                       className="group inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-black hover:bg-neutral-800 text-white text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <span>Try Flowstate free</span>
+                      <span>Create Team account</span>
                       <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                     </motion.button>
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#F5F4F0] hover:bg-[#EAE8E3] text-black text-[14px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Sign in</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenWaitlist}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-3 text-neutral-600 hover:text-black text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Join waitlist</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
                     {false && (
                       <button
                         type="button"
@@ -557,7 +603,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
               </div>
             </section>
 
-            {/* 2. HOW IT WORKS - CALM EDITORIAL LIST (NO BOXES, NO ICON BADGES) */}
+            {/* 2. HOW IT WORKS - CALM EDITORIAL LIST */}
             <section
               id="how-it-works"
               className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
@@ -570,8 +616,8 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                   >
                     How it works.
                   </h2>
-                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-[34ch]">
-                    Three simple habits that keep your team on the same page without extra meetings.
+                  <p className="text-base sm:text-[17px] text-neutral-600 leading-relaxed max-w-[36ch]">
+                    Clear roles and live request routing keep teammates moving without bottlenecks or surprise approvals.
                   </p>
                 </ScrollReveal>
 
@@ -589,12 +635,110 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         <h3 className="font-display text-xl font-medium tracking-[-0.02em] text-black">
                           {step.title}
                         </h3>
-                        <p className="text-[15px] text-neutral-600 leading-relaxed max-w-[52ch]">
+                        <p className="text-[15px] text-neutral-600 leading-relaxed max-w-[54ch]">
                           {step.body}
                         </p>
                       </div>
                     </ScrollReveal>
                   ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 3. TWO DEDICATED DASHBOARDS (UNBOXED SOFT-SURFACE COMPARISON) */}
+            <section
+              id="dashboards"
+              className="py-20 sm:py-28 px-6 sm:px-12 border-t border-black/[0.07] bg-[#F8F7F4]"
+            >
+              <div className="max-w-[1280px] mx-auto space-y-12">
+                <ScrollReveal className="max-w-2xl space-y-3">
+                  <p className="text-xs font-mono uppercase tracking-[0.14em] text-neutral-500">
+                    Two separate experiences
+                  </p>
+                  <h2
+                    className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
+                    style={{ fontSize: 'clamp(2.1rem, 3.8vw, 3.1rem)' }}
+                  >
+                    One place to do the work. One place to review it.
+                  </h2>
+                  <p className="text-base text-neutral-600 leading-relaxed">
+                    Permissions are enforced server-side on every route, not just hidden in menus.
+                  </p>
+                </ScrollReveal>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 pt-4 border-t border-black/[0.08]">
+                  {PORTAL_COMPARISON.map((portal) => (
+                    <ScrollReveal key={portal.label} className="space-y-5">
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-mono uppercase tracking-[0.12em] text-[#2563EB] font-semibold">
+                          {portal.label}
+                        </div>
+                        <h3 className="font-display text-2xl font-medium tracking-[-0.025em] text-black">
+                          {portal.headline}
+                        </h3>
+                        <p className="text-sm text-neutral-600">{portal.summary}</p>
+                      </div>
+
+                      <ul className="divide-y divide-black/[0.07]">
+                        {portal.items.map((item) => (
+                          <li key={item} className="py-3 flex items-start gap-3 text-sm text-neutral-800">
+                            <Check className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </ScrollReveal>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 4. FAQ ACCORDION */}
+            <section
+              id="faq"
+              className="py-20 sm:py-24 px-6 sm:px-12 border-t border-black/[0.07] bg-white"
+            >
+              <div className="max-w-[1280px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+                <ScrollReveal className="lg:col-span-5 space-y-3">
+                  <h2
+                    className="font-display font-medium tracking-[-0.04em] leading-[1.06] text-black [text-wrap:balance]"
+                    style={{ fontSize: 'clamp(2rem, 3.6vw, 2.85rem)' }}
+                  >
+                    Common questions.
+                  </h2>
+                  <p className="text-sm sm:text-base text-neutral-600 leading-relaxed max-w-[34ch]">
+                    How roles, approvals, and live syncing stay simple for both Team and Admin users.
+                  </p>
+                </ScrollReveal>
+
+                <div className="lg:col-span-7 divide-y divide-black/[0.08]">
+                  {FAQ_ITEMS.map((item, idx) => {
+                    const isOpen = openFaqIndex === idx;
+                    return (
+                      <div key={item.q} className="py-5 first:pt-0 last:pb-0">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                          aria-expanded={isOpen}
+                          className="w-full flex items-center justify-between gap-4 text-left cursor-pointer group"
+                        >
+                          <span className="font-display text-base sm:text-lg font-medium tracking-[-0.015em] text-black group-hover:text-neutral-700 transition-colors">
+                            {item.q}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-neutral-500 shrink-0 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180 text-black' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <p className="mt-3 text-sm text-neutral-600 leading-relaxed max-w-[60ch]">
+                            {item.a}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>
